@@ -4,6 +4,7 @@ import {
   date,
   doublePrecision,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -36,6 +37,8 @@ export const couples = pgTable(
     userBId: uuid('user_b_id').references(() => users.id, { onDelete: 'cascade' }),
     startedOn: date('started_on'),
     connectedAt: timestamp('connected_at', { withTimezone: true }),
+    /** Сердечки, заработанные парой в играх. */
+    hearts: integer('hearts').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('couples_user_a_idx').on(t.userAId), index('couples_user_b_idx').on(t.userBId)],
@@ -96,3 +99,26 @@ export const watchSessions = pgTable('watch_sessions', {
 });
 
 export type WatchSession = typeof watchSessions.$inferSelect;
+
+/** Партия в одной из игр. Состояние целиком в state (jsonb), его меняют движки из @vdvoem/shared. */
+export const games = pgTable(
+  'games',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    coupleId: uuid('couple_id')
+      .notNull()
+      .references(() => couples.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 16 }).notNull(),
+    state: jsonb('state').notNull(),
+    finished: boolean('finished').notNull().default(false),
+    turn: uuid('turn'),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('games_couple_updated_idx').on(t.coupleId, t.updatedAt)],
+);
+
+export type Game = typeof games.$inferSelect;

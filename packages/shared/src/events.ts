@@ -1,6 +1,9 @@
 import type { CoupleDto, MessageDto, StatusDto } from './types.js';
 import type { SendMessageInput } from './schemas.js';
 import type { Reaction, WatchControlInput, WatchSessionDto } from './watch.js';
+import type { AnyGameDto, Stroke } from './games/index.js';
+
+export type GameAck = { ok: true; game: AnyGameDto } | { ok: false; error: string };
 
 /** События сервер → клиент. */
 export interface ServerToClientEvents {
@@ -14,6 +17,12 @@ export interface ServerToClientEvents {
   /** null — сеанс завершён или отменён. */
   'watch:state': (session: WatchSessionDto | null) => void;
   'watch:reaction': (payload: { userId: string; kind: Reaction; position: number }) => void;
+  /** Состояние партии с точки зрения получателя. */
+  'game:state': (game: AnyGameDto) => void;
+  'game:removed': (payload: { id: string }) => void;
+  'game:hearts': (hearts: number) => void;
+  /** Штрих, который партнёр рисует прямо сейчас (не сохраняется). */
+  'game:ink': (payload: { id: string; s: Stroke }) => void;
 }
 
 /** События клиент → сервер. */
@@ -27,4 +36,6 @@ export interface ClientToServerEvents {
   'watch:ready': (ready: boolean) => void;
   'watch:control': (input: WatchControlInput) => void;
   'watch:react': (payload: { kind: Reaction; position: number }) => void;
+  'game:move': (payload: { id: string; move: unknown }, ack: (res: GameAck) => void) => void;
+  'game:ink': (payload: { id: string; s: Stroke }) => void;
 }

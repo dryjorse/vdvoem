@@ -1,5 +1,8 @@
 import type {
+  AnyGameDto,
   AuthResponse,
+  GameKind,
+  GamesOverview,
   CoupleDto,
   LoginInput,
   MessageDto,
@@ -63,4 +66,8 @@ export const api = {
   watch: () => request<WatchSessionDto | null>('GET', '/watch'),
   startWatch: (url: string) => request<WatchSessionDto>('POST', '/watch', { url }),
   endWatch: () => request<void>('DELETE', '/watch'),
+  games: () => request<GamesOverview>('GET', '/games'),
+  startGame: (kind: GameKind, fresh?: boolean) => request<AnyGameDto>('POST', '/games', { kind, fresh }),
+  gameMove: (id: string, move: unknown) => request<AnyGameDto>('POST', `/games/${id}/moves`, { move }),
+  removeGame: (id: string) => request<void>('DELETE', `/games/${id}`),
 };
