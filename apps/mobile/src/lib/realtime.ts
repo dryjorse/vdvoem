@@ -14,6 +14,8 @@ import { useSession } from './session';
 import { useJustConnected } from './justConnected';
 import { upsertMessage } from './messagesCache';
 import { emitReaction, useClock } from './watchBus';
+import { applyCall, refreshCall } from './calls';
+import { emitInk, removeGame, setHearts, upsertGame } from './games';
 
 export type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -55,6 +57,8 @@ export function useRealtime() {
       queryClient.invalidateQueries({ queryKey: keys.messages });
       queryClient.invalidateQueries({ queryKey: keys.statuses });
       queryClient.invalidateQueries({ queryKey: keys.watch });
+      queryClient.invalidateQueries({ queryKey: keys.games });
+      refreshCall();
     });
     s.on('disconnect', () => useLive.setState({ connected: false }));
     // Сервер сам добавит сокет в комнату пары.
@@ -92,6 +96,11 @@ export function useRealtime() {
       queryClient.setQueryData(keys.watch, w);
     });
     s.on('watch:reaction', (r) => emitReaction(r));
+    s.on('call:state', applyCall);
+    s.on('game:state', upsertGame);
+    s.on('game:removed', ({ id }) => removeGame(id));
+    s.on('game:hearts', setHearts);
+    s.on('game:ink', emitInk);
     s.on('presence:update', ({ online }) => useLive.setState({ partnerOnline: online }));
 
     return () => {

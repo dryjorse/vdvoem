@@ -9,6 +9,7 @@ import type { Socket } from 'socket.io';
 import {
   REACTIONS,
   SendMessageSchema,
+  StrokeSchema,
   WatchControlSchema,
   type ClientToServerEvents,
   type ServerToClientEvents,
@@ -17,6 +18,7 @@ import { AuthService } from '../auth/auth.service.js';
 import { ChatService } from '../chat/chat.service.js';
 import { CouplesService, partnerIdOf } from '../couples/couples.service.js';
 import { WatchService } from '../watch/watch.service.js';
+import { GamesService } from '../games/games.service.js';
 import { coupleRoom, RealtimeService, userRoom, type IoServer } from './realtime.service.js';
 
 interface SocketData {
@@ -38,6 +40,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     @Inject(ChatService) private readonly chat: ChatService,
     @Inject(RealtimeService) private readonly rt: RealtimeService,
     @Inject(WatchService) private readonly watch: WatchService,
+    @Inject(GamesService) private readonly games: GamesService,
   ) {}
 
   afterInit(io: IoServer) {
@@ -110,6 +113,20 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     socket.on('watch:react', (p) => {
       if (!p || !REACTIONS.includes(p.kind) || typeof p.position !== 'number') return;
       this.watch.react(userId, p.kind, p.position).catch(() => undefined);
+    });
+
+    socket.on('game:move', async (p, ack) => {
+      if (!p || typeof p.id !== 'string') return ack?.({ ok: false, error: 'Некорректный ход' });
+      try {
+        ack?.({ ok: true, game: await this.games.move(userId, p.id, p.move) });
+      } catch (e) {
+        ack?.({ ok: false, error: (e as Error).message });
+      }
+    });
+
+    socket.on('game:ink', (p) => {
+      if (!p || typeof p.id !== 'string' || !StrokeSchema.safeParse(p.s).success) return;
+      this.games.ink(userId, p.id, p.s).catch(() => undefined);
     });
 
     socket.on('chat:read', async (upTo) => {
