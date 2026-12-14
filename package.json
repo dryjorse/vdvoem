@@ -1,0 +1,14 @@
+{
+  "name": "vdvoem",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "build:shared": "pnpm --filter @vdvoem/shared build",
+    "dev:server": "pnpm build:shared && pnpm --filter server start:dev",
+    "dev:mobile": "pnpm build:shared && pnpm --filter mobile start",
+    "db:up": "docker compose up -d postgres redis",
+    "db:migrate": "pnpm --filter server db:migrate",
+    "typecheck": "pnpm build:shared && pnpm -r --parallel typecheck",
+    "test": "pnpm build:shared && pnpm --filter server test"
+  }
+}

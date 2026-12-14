@@ -1,0 +1,89 @@
+import { Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from '@expo-google-fonts/manrope';
+import { Unbounded_600SemiBold, Unbounded_700Bold } from '@expo-google-fonts/unbounded';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { useFonts } from 'expo-font';
+import { router, Stack, useSegments } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { queryClient } from '../lib/queryClient';
+import { useCouple } from '../lib/queries';
+import { useJustConnected } from '../lib/justConnected';
+import { useRealtime } from '../lib/realtime';
+import { useSession } from '../lib/session';
+import { colors } from '../theme';
+
+SplashScreen.preventAutoHideAsync();
+
+/**
+ * Маршрутизация по состоянию: гость → онбординг, без пары → приглашение,
+ * с парой → приложение. Ссылки-приглашения /j/<код> доступны всегда.
+ */
+function RootStack() {
+  const { ready, token } = useSession();
+  const couple = useCouple();
+  const justConnected = useJustConnected((s) => s.value);
+  const segments = useSegments();
+  useRealtime();
+
+  const signedIn = !!token;
+  const paired = !!couple.data?.partner;
+  const loading = !ready || (signedIn && couple.isPending);
+
+  useEffect(() => {
+    if (loading) return;
+    SplashScreen.hideAsync();
+    const first = segments[0] as string | undefined;
+    if (first === 'j') return;
+    const inOnboarding = first === 'welcome' || first === 'auth';
+    if (!signedIn) {
+      if (!inOnboarding) router.replace('/welcome');
+    } else if (!paired) {
+      if (first !== 'invite') router.replace('/invite');
+    } else if (justConnected) {
+      if (first !== 'connected') router.replace('/connected');
+    } else if (!first || inOnboarding || first === 'invite') {
+      router.replace('/home');
+    }
+  }, [loading, signedIn, paired, justConnected, segments]);
+
+  if (loading) return null;
+
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
+      <Stack.Screen name="index" />
+      <Stack.Screen name="welcome" />
+      <Stack.Screen name="auth" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="invite" />
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="connected" />
+      <Stack.Screen name="j/[code]" />
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
+  const [fontsLoaded] = useFonts({
+    Unbounded_600SemiBold,
+    Unbounded_700Bold,
+    Manrope_500Medium,
+    Manrope_600SemiBold,
+    Manrope_700Bold,
+    Manrope_800ExtraBold,
+  });
+  const load = useSession((s) => s.load);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  if (!fontsLoaded) return null;
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <QueryClientProvider client={queryClient}>
+        <StatusBar style="dark" />
+        <RootStack />
+      </QueryClientProvider>
+    </GestureHandlerRootView>
+  );
+}

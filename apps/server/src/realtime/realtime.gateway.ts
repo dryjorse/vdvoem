@@ -1,0 +1,101 @@
+import { Inject, Logger } from '@nestjs/common';
+import {
+  OnGatewayConnection,
+  OnGatewayDisconnect,
+  OnGatewayInit,
+  WebSocketGateway,
+} from '@nestjs/websockets';
+import type { Socket } from 'socket.io';
+import {
+  SendMessageSchema,
+  type ClientToServerEvents,
+  type ServerToClientEvents,
+} from '@vdvoem/shared';
+import { AuthService } from '../auth/auth.service.js';
+import { ChatService } from '../chat/chat.service.js';
+import { CouplesService, partnerIdOf } from '../couples/couples.service.js';
+import { coupleRoom, RealtimeService, userRoom, type IoServer } from './realtime.service.js';
+
+interface SocketData {
+  userId: string;
+}
+type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
+
+/**
+ * Единый сокет на клиента. Аутентификация — JWT в handshake.auth.token.
+ * Комнаты: user:<id> (все устройства человека) и couple:<id> (оба партнёра).
+ */
+@WebSocketGateway({ cors: { origin: true } })
+export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
+  private readonly log = new Logger(RealtimeGateway.name);
+
+  constructor(
+    @Inject(AuthService) private readonly auth: AuthService,
+    @Inject(CouplesService) private readonly couples: CouplesService,
+    @Inject(ChatService) private readonly chat: ChatService,
+    @Inject(RealtimeService) private readonly rt: RealtimeService,
+  ) {}
+
+  afterInit(io: IoServer) {
+    this.rt.attach(io);
+  }
+
+  async handleConnection(socket: AppSocket) {
+    try {
+      const token = String(socket.handshake.auth?.token ?? '');
+      const { sub } = this.auth.verify(token);
+      socket.data.userId = sub;
+      await socket.join(userRoom(sub));
+      const couple = await this.couples.findActive(sub);
+      if (couple) {
+        await socket.join(coupleRoom(couple.id));
+        const partnerId = partnerIdOf(couple, sub);
+        if (partnerId) {
+          this.rt.toUser(partnerId, 'presence:update', { userId: sub, online: true });
+          // И сразу сообщаем подключившемуся, в сети ли партнёр.
+          const partnerSockets = await socket.nsp.in(userRoom(partnerId)).fetchSockets();
+          socket.emit('presence:update', { userId: partnerId, online: partnerSockets.length > 0 });
+        }
+      }
+      this.bindHandlers(socket);
+    } catch {
+      socket.disconnect(true);
+    }
+  }
+
+  async handleDisconnect(socket: AppSocket) {
+    const userId = socket.data.userId;
+    if (!userId) return;
+    const stillOnline = (await socket.nsp.in(userRoom(userId)).fetchSockets()).length > 0;
+    if (stillOnline) return;
+    const couple = await this.couples.findActive(userId);
+    const partnerId = couple && partnerIdOf(couple, userId);
+    if (partnerId) this.rt.toUser(partnerId, 'presence:update', { userId, online: false });
+  }
+
+  private bindHandlers(socket: AppSocket) {
+    const userId = socket.data.userId;
+
+    socket.on('chat:send', async (raw, ack) => {
+      const parsed = SendMessageSchema.safeParse(raw);
+      if (!parsed.success) return ack?.({ ok: false, error: 'Некорректное сообщение' });
+      try {
+        ack?.({ ok: true, message: await this.chat.send(userId, parsed.data) });
+      } catch (e) {
+        this.log.warn(`chat:send failed: ${(e as Error).message}`);
+        ack?.({ ok: false, error: (e as Error).message });
+      }
+    });
+
+    socket.on('chat:typing', async (typing) => {
+      const couple = await this.couples.findActive(userId);
+      const partnerId = couple && partnerIdOf(couple, userId);
+      if (partnerId) this.rt.toUser(partnerId, 'chat:typing', { userId, typing: !!typing });
+    });
+
+    socket.on('chat:read', async (upTo) => {
+      if (typeof upTo !== 'string' || Number.isNaN(Date.parse(upTo))) return;
+      await this.chat.markRead(userId, upTo).catch(() => undefined);
+    });
+  }
+}

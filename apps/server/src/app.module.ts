@@ -1,0 +1,21 @@
+import { Controller, Get, Module } from '@nestjs/common';
+import { AuthModule } from './auth/auth.module.js';
+import { ChatModule } from './chat/chat.module.js';
+import { CouplesModule } from './couples/couples.module.js';
+import { DbModule } from './db/db.module.js';
+import { RealtimeModule } from './realtime/realtime.module.js';
+import { StatusModule } from './status/status.module.js';
+
+@Controller()
+class HealthController {
+  @Get('health')
+  health() {
+    return { ok: true };
+  }
+}
+
+@Module({
+  imports: [DbModule, RealtimeModule, AuthModule, CouplesModule, StatusModule, ChatModule],
+  controllers: [HealthController],
+})
+export class AppModule {}

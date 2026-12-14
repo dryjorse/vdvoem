@@ -1,0 +1,62 @@
+import type {
+  AuthResponse,
+  CoupleDto,
+  LoginInput,
+  MessageDto,
+  MessagesPage,
+  RegisterInput,
+  SendMessageInput,
+  SetStatusInput,
+  StatusDto,
+} from '@vdvoem/shared';
+import { API_URL } from './config';
+import { useSession } from './session';
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const token = useSession.getState().token;
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, 'Нет связи с сервером');
+  }
+  if (res.status === 401 && token) await useSession.getState().signOut();
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!res.ok) {
+    const msg = Array.isArray(data?.message) ? data.message[0] : data?.message;
+    throw new ApiError(res.status, msg || 'Что-то пошло не так');
+  }
+  return data as T;
+}
+
+export const api = {
+  register: (b: RegisterInput) => request<AuthResponse>('POST', '/auth/register', b),
+  login: (b: LoginInput) => request<AuthResponse>('POST', '/auth/login', b),
+  couple: () => request<CoupleDto | null>('GET', '/couple'),
+  invite: () => request<CoupleDto>('POST', '/couple/invite'),
+  join: (code: string) => request<CoupleDto>('POST', '/couple/join', { code }),
+  setStartedOn: (startedOn: string) => request<CoupleDto>('PATCH', '/couple', { startedOn }),
+  statuses: () => request<StatusDto[]>('GET', '/status'),
+  setStatus: (b: SetStatusInput) => request<StatusDto>('PUT', '/status', b),
+  messages: (before?: string) =>
+    request<MessagesPage>('GET', `/messages${before ? `?before=${encodeURIComponent(before)}` : ''}`),
+  sendMessage: (b: SendMessageInput) => request<MessageDto>('POST', '/messages', b),
+};
