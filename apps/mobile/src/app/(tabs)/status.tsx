@@ -169,8 +169,10 @@ export default function Status() {
               <IconPhone size={20} color="#6A44C9" />
             </View>
             <Text style={{ flex: 1, fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textMuted }}>
-              <Text style={{ fontFamily: fonts.extrabold, color: colors.text }}>Скоро: виджет </Text>
-              на экране «Домой» и блокировки со статусом {partnerName}
+              <Text style={{ fontFamily: fonts.extrabold, color: colors.text }}>Виджет «Вдвоём». </Text>
+              {Platform.OS === 'ios'
+                ? 'Удерживайте палец на экране «Домой», нажмите «+» и найдите «Вдвоём»: там статус ' + partnerName + ' и дни вместе'
+                : 'Удерживайте палец на рабочем столе, откройте «Виджеты» и найдите «Вдвоём»: там статус ' + partnerName + ' и дни вместе'}
             </Text>
           </View>
         </ScrollView>

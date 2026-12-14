@@ -11,6 +11,7 @@ import { queryClient } from '../lib/queryClient';
 import { useCouple } from '../lib/queries';
 import { useJustConnected } from '../lib/justConnected';
 import { useRealtime } from '../lib/realtime';
+import { useWidgetSync } from '../lib/widget';
 import { useSession } from '../lib/session';
 import { colors } from '../theme';
 
@@ -26,6 +27,7 @@ function RootStack() {
   const justConnected = useJustConnected((s) => s.value);
   const segments = useSegments();
   useRealtime();
+  useWidgetSync();
 
   const signedIn = !!token;
   const paired = !!couple.data?.partner;

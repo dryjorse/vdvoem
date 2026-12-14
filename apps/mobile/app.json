@@ -11,7 +11,9 @@
     "ios": {
       "bundleIdentifier": "app.vdvoem",
       "supportsTablet": false,
-      "associatedDomains": ["applinks:vdvoem.app"],
+      "associatedDomains": [
+        "applinks:vdvoem.app"
+      ],
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -28,8 +30,17 @@
         {
           "action": "VIEW",
           "autoVerify": true,
-          "data": [{ "scheme": "https", "host": "vdvoem.app", "pathPrefix": "/j" }],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "data": [
+            {
+              "scheme": "https",
+              "host": "vdvoem.app",
+              "pathPrefix": "/j"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ],
       "predictiveBackGestureEnabled": false
@@ -48,6 +59,33 @@
           "backgroundColor": "#FFF6F0",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
+        }
+      ],
+      [
+        "expo-widgets",
+        {
+          "groupIdentifier": "group.app.vdvoem",
+          "enableAndroid": true,
+          "widgets": [
+            {
+              "name": "PartnerWidget",
+              "displayName": "Вдвоём",
+              "description": "Статус партнёра, дни вместе и ваш статус",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium"
+                ]
+              },
+              "android": {
+                "minWidth": 250,
+                "minHeight": 110,
+                "targetCellWidth": 4,
+                "targetCellHeight": 2,
+                "resizeMode": "both"
+              }
+            }
+          ]
         }
       ]
     ],
