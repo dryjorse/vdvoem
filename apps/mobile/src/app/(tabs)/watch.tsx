@@ -19,6 +19,7 @@ import { colors, fonts, gradients } from '../../theme';
 const SERVICES = [
   { name: 'YouTube', full: true },
   { name: 'Видеофайл .mp4 / .m3u8', full: true },
+  { name: 'Музыка .mp3 / .m4a (играет в фоне)', full: true },
   { name: 'Rutube', full: false },
   { name: 'VK Видео', full: false },
   { name: 'Vimeo', full: false },
@@ -60,7 +61,7 @@ function Start() {
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingBottom: 32, gap: 16 }}>
           <Animated.View entering={FadeInDown.duration(550)}>
             <Title style={{ fontSize: 24 }}>Смотреть вместе</Title>
-            <Body style={{ fontSize: 15, marginTop: 4 }}>Вставьте ссылку, и фильм пойдёт у вас обоих одновременно</Body>
+            <Body style={{ fontSize: 15, marginTop: 4 }}>Вставьте ссылку на фильм или трек, и он пойдёт у вас обоих одновременно</Body>
           </Animated.View>
 
           <Animated.View entering={FadeInDown.delay(80).duration(550)}>
@@ -70,7 +71,7 @@ function Start() {
                 <Mood mood="think" size={84} />
               </View>
               <Input
-                placeholder="https://youtu.be/…"
+                placeholder="Ссылка на видео или .mp3"
                 value={url}
                 onChangeText={setUrl}
                 autoCapitalize="none"

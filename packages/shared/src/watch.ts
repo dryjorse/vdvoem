@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export type WatchProvider = 'youtube' | 'vimeo' | 'rutube' | 'vk' | 'twitch' | 'file' | 'other';
+export type WatchProvider = 'youtube' | 'vimeo' | 'rutube' | 'vk' | 'twitch' | 'file' | 'audio' | 'other';
 
 export interface DetectedVideo {
   provider: WatchProvider;
@@ -18,6 +18,7 @@ const LABELS: Record<WatchProvider, string> = {
   vk: 'VK Видео',
   twitch: 'Twitch',
   file: 'Видеофайл',
+  audio: 'Музыка',
   other: 'Сайт',
 };
 
@@ -45,6 +46,7 @@ export function detectVideo(raw: string): DetectedVideo | null {
       url.searchParams.get('v') ?? path.match(/^\/(?:shorts|embed|live)\/([\w-]{6,})/)?.[1] ?? null;
     return id ? make('youtube', id, 'full') : null;
   }
+  if (/\.(mp3|m4a|aac|ogg|oga|opus|wav|flac)$/i.test(path)) return make('audio', null, 'full');
   if (/\.(mp4|m3u8|webm|mov)$/i.test(path)) return make('file', null, 'full');
   if (host.endsWith('vimeo.com')) return make('vimeo', path.match(/\/(\d+)/)?.[1] ?? null, 'start');
   if (host.endsWith('rutube.ru')) return make('rutube', path.match(/\/video\/(?:embed\/)?([\w]+)/)?.[1] ?? null, 'start');

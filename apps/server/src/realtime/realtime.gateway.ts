@@ -49,6 +49,8 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
       const token = String(socket.handshake.auth?.token ?? '');
       const { sub } = this.auth.verify(token);
       socket.data.userId = sub;
+      // Обработчики вешаем сразу: клиент может прислать событие, пока мы ищем пару.
+      this.bindHandlers(socket);
       await socket.join(userRoom(sub));
       const couple = await this.couples.findActive(sub);
       if (couple) {
@@ -61,7 +63,6 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
           socket.emit('presence:update', { userId: partnerId, online: partnerSockets.length > 0 });
         }
       }
-      this.bindHandlers(socket);
     } catch {
       socket.disconnect(true);
     }
