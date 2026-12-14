@@ -4,6 +4,7 @@ import {
   date,
   doublePrecision,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -36,6 +37,8 @@ export const couples = pgTable(
     userBId: uuid('user_b_id').references(() => users.id, { onDelete: 'cascade' }),
     startedOn: date('started_on'),
     connectedAt: timestamp('connected_at', { withTimezone: true }),
+    /** Сердечки, заработанные парой в играх. */
+    hearts: integer('hearts').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('couples_user_a_idx').on(t.userAId), index('couples_user_b_idx').on(t.userBId)],
@@ -96,3 +99,48 @@ export const watchSessions = pgTable('watch_sessions', {
 });
 
 export type WatchSession = typeof watchSessions.$inferSelect;
+
+/** Партия в одной из игр. Состояние целиком в state (jsonb), его меняют движки из @vdvoem/shared. */
+export const games = pgTable(
+  'games',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    coupleId: uuid('couple_id')
+      .notNull()
+      .references(() => couples.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 16 }).notNull(),
+    state: jsonb('state').notNull(),
+    finished: boolean('finished').notNull().default(false),
+    turn: uuid('turn'),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('games_couple_updated_idx').on(t.coupleId, t.updatedAt)],
+);
+
+export type Game = typeof games.$inferSelect;
+
+/** Звонки пары: и текущий (ringing/active), и история. */
+export const calls = pgTable(
+  'calls',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    coupleId: uuid('couple_id')
+      .notNull()
+      .references(() => couples.id, { onDelete: 'cascade' }),
+    callerId: uuid('caller_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    video: boolean('video').notNull(),
+    status: varchar('status', { length: 10 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    answeredAt: timestamp('answered_at', { withTimezone: true }),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+  },
+  (t) => [index('calls_couple_created_idx').on(t.coupleId, t.createdAt)],
+);
+
+export type Call = typeof calls.$inferSelect;
