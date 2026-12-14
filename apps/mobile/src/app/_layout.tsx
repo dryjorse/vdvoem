@@ -10,6 +10,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { queryClient } from '../lib/queryClient';
 import { useCouple } from '../lib/queries';
 import { useJustConnected } from '../lib/justConnected';
+import { initCalls } from '../lib/calls';
 import { useRealtime } from '../lib/realtime';
 import { useWidgetSync } from '../lib/widget';
 import { useSession } from '../lib/session';
@@ -61,6 +62,8 @@ function RootStack() {
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="connected" />
       <Stack.Screen name="player" options={{ animation: 'slide_from_bottom', contentStyle: { backgroundColor: '#1C0E20' } }} />
+      <Stack.Screen name="call" options={{ animation: 'slide_from_bottom', gestureEnabled: false, contentStyle: { backgroundColor: '#2B1230' } }} />
+      <Stack.Screen name="game/[kind]" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="j/[code]" />
     </Stack>
   );
@@ -78,6 +81,7 @@ export default function RootLayout() {
   const load = useSession((s) => s.load);
   useEffect(() => {
     load();
+    initCalls();
   }, [load]);
 
   if (!fontsLoaded) return null;
