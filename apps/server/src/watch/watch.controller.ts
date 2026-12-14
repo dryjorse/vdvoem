@@ -1,0 +1,28 @@
+import { Body, Controller, Delete, Get, HttpCode, Inject, Post, UseGuards } from '@nestjs/common';
+import { StartWatchSchema, type StartWatchInput } from '@vdvoem/shared';
+import { CurrentUser, JwtGuard } from '../auth/jwt.guard.js';
+import { ZodPipe } from '../common/zod.pipe.js';
+import type { User } from '../db/schema.js';
+import { WatchService } from './watch.service.js';
+
+@Controller('watch')
+@UseGuards(JwtGuard)
+export class WatchController {
+  constructor(@Inject(WatchService) private readonly watch: WatchService) {}
+
+  @Get()
+  current(@CurrentUser() user: User) {
+    return this.watch.current(user.id);
+  }
+
+  @Post()
+  start(@CurrentUser() user: User, @Body(new ZodPipe(StartWatchSchema)) body: StartWatchInput) {
+    return this.watch.start(user.id, body);
+  }
+
+  @Delete()
+  @HttpCode(204)
+  end(@CurrentUser() user: User) {
+    return this.watch.end(user.id);
+  }
+}

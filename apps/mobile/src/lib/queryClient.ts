@@ -10,4 +10,5 @@ export const keys = {
   couple: ['couple'] as const,
   statuses: ['statuses'] as const,
   messages: ['messages'] as const,
+  watch: ['watch'] as const,
 };

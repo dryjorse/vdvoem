@@ -7,13 +7,16 @@ import {
 } from '@nestjs/websockets';
 import type { Socket } from 'socket.io';
 import {
+  REACTIONS,
   SendMessageSchema,
+  WatchControlSchema,
   type ClientToServerEvents,
   type ServerToClientEvents,
 } from '@vdvoem/shared';
 import { AuthService } from '../auth/auth.service.js';
 import { ChatService } from '../chat/chat.service.js';
 import { CouplesService, partnerIdOf } from '../couples/couples.service.js';
+import { WatchService } from '../watch/watch.service.js';
 import { coupleRoom, RealtimeService, userRoom, type IoServer } from './realtime.service.js';
 
 interface SocketData {
@@ -34,6 +37,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     @Inject(CouplesService) private readonly couples: CouplesService,
     @Inject(ChatService) private readonly chat: ChatService,
     @Inject(RealtimeService) private readonly rt: RealtimeService,
+    @Inject(WatchService) private readonly watch: WatchService,
   ) {}
 
   afterInit(io: IoServer) {
@@ -91,6 +95,20 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
       const couple = await this.couples.findActive(userId);
       const partnerId = couple && partnerIdOf(couple, userId);
       if (partnerId) this.rt.toUser(partnerId, 'chat:typing', { userId, typing: !!typing });
+    });
+
+    socket.on('watch:ready', (ready) => {
+      this.watch.setReady(userId, !!ready).catch(() => undefined);
+    });
+
+    socket.on('watch:control', (raw) => {
+      const parsed = WatchControlSchema.safeParse(raw);
+      if (parsed.success) this.watch.control(userId, parsed.data).catch(() => undefined);
+    });
+
+    socket.on('watch:react', (p) => {
+      if (!p || !REACTIONS.includes(p.kind) || typeof p.position !== 'number') return;
+      this.watch.react(userId, p.kind, p.position).catch(() => undefined);
     });
 
     socket.on('chat:read', async (upTo) => {

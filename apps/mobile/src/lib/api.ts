@@ -8,6 +8,7 @@ import type {
   SendMessageInput,
   SetStatusInput,
   StatusDto,
+  WatchSessionDto,
 } from '@vdvoem/shared';
 import { API_URL } from './config';
 import { useSession } from './session';
@@ -59,4 +60,7 @@ export const api = {
   messages: (before?: string) =>
     request<MessagesPage>('GET', `/messages${before ? `?before=${encodeURIComponent(before)}` : ''}`),
   sendMessage: (b: SendMessageInput) => request<MessageDto>('POST', '/messages', b),
+  watch: () => request<WatchSessionDto | null>('GET', '/watch'),
+  startWatch: (url: string) => request<WatchSessionDto>('POST', '/watch', { url }),
+  endWatch: () => request<void>('DELETE', '/watch'),
 };

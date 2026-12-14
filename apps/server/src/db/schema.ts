@@ -1,5 +1,16 @@
 import { sql } from 'drizzle-orm';
-import { date, index, pgTable, text, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  date,
+  doublePrecision,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
 
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -61,3 +72,27 @@ export type User = typeof users.$inferSelect;
 export type Couple = typeof couples.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type Status = typeof statuses.$inferSelect;
+
+/** Текущий сеанс совместного просмотра. Одна строка на пару: новый сеанс заменяет старый. */
+export const watchSessions = pgTable('watch_sessions', {
+  coupleId: uuid('couple_id')
+    .primaryKey()
+    .references(() => couples.id, { onDelete: 'cascade' }),
+  id: uuid('id').notNull().defaultRandom(),
+  url: text('url').notNull(),
+  title: varchar('title', { length: 120 }),
+  provider: varchar('provider', { length: 16 }).notNull(),
+  videoId: varchar('video_id', { length: 64 }),
+  sync: varchar('sync', { length: 8 }).notNull(),
+  stage: varchar('stage', { length: 8 }).notNull().default('lobby'),
+  startedBy: uuid('started_by')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  ready: jsonb('ready').$type<string[]>().notNull().default([]),
+  playing: boolean('playing').notNull().default(false),
+  position: doublePrecision('position').notNull().default(0),
+  anchorAt: timestamp('anchor_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type WatchSession = typeof watchSessions.$inferSelect;

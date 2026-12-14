@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { io, type Socket } from 'socket.io-client';
-import type { AuthResponse, CoupleDto, MessageDto, StatusDto } from '@vdvoem/shared';
+import { INTRO_MS, type AuthResponse, type CoupleDto, type MessageDto, type StatusDto, type WatchSessionDto } from '@vdvoem/shared';
 import { AppModule } from '../src/app.module.js';
 
 /**
@@ -106,5 +106,34 @@ describe('Пара: от регистрации до чата', () => {
     const readEvt = next<{ userId: string }>(sT, 'chat:read');
     sA.emit('chat:read', ack.message.createdAt);
     expect((await readEvt).userId).toBe(alina.user.id);
-  });
+
+    // Совместный просмотр: лобби → оба готовы → интро → синхронное управление.
+    await http().post('/watch').set(auth(timur)).send({ url: 'not a url' }).expect(400);
+    const lobbyEvt = next<WatchSessionDto>(sA, 'watch:state');
+    const started = (
+      await http().post('/watch').set(auth(timur)).send({ url: 'https://youtu.be/dQw4w9WgXcQ' }).expect(201)
+    ).body as WatchSessionDto;
+    expect(started).toMatchObject({ provider: 'youtube', videoId: 'dQw4w9WgXcQ', sync: 'full', stage: 'lobby' });
+    expect((await lobbyEvt).ready).toEqual([timur.user.id]);
+
+    const goEvt = next<WatchSessionDto>(sT, 'watch:state');
+    sA.emit('watch:ready', true);
+    const go = await goEvt;
+    expect(go.stage).toBe('playing');
+    expect(go.anchorAt - go.serverNow).toBeGreaterThan(INTRO_MS - 500);
+
+    await new Promise((r) => setTimeout(r, INTRO_MS + 200));
+    const pauseEvt = next<WatchSessionDto>(sA, 'watch:state');
+    sT.emit('watch:control', { action: 'pause', position: 12.5 });
+    const paused = await pauseEvt;
+    expect(paused).toMatchObject({ playing: false, position: 12.5 });
+
+    const reactEvt = next<{ kind: string }>(sT, 'watch:reaction');
+    sA.emit('watch:react', { kind: 'heart', position: 12.5 });
+    expect((await reactEvt).kind).toBe('heart');
+
+    const endEvt = next<WatchSessionDto | null>(sT, 'watch:state');
+    await http().delete('/watch').set(auth(alina)).expect(204);
+    expect(await endEvt).toBeNull();
+  }, 20_000);
 });

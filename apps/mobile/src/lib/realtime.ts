@@ -13,6 +13,7 @@ import { keys, queryClient } from './queryClient';
 import { useSession } from './session';
 import { useJustConnected } from './justConnected';
 import { upsertMessage } from './messagesCache';
+import { emitReaction, useClock } from './watchBus';
 
 export type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -53,6 +54,7 @@ export function useRealtime() {
       // После переподключения подтягиваем то, что могли пропустить.
       queryClient.invalidateQueries({ queryKey: keys.messages });
       queryClient.invalidateQueries({ queryKey: keys.statuses });
+      queryClient.invalidateQueries({ queryKey: keys.watch });
     });
     s.on('disconnect', () => useLive.setState({ connected: false }));
     // Сервер сам добавит сокет в комнату пары.
@@ -85,6 +87,11 @@ export function useRealtime() {
         },
       );
     });
+    s.on('watch:state', (w) => {
+      if (w) useClock.getState().sync(w.serverNow);
+      queryClient.setQueryData(keys.watch, w);
+    });
+    s.on('watch:reaction', (r) => emitReaction(r));
     s.on('presence:update', ({ online }) => useLive.setState({ partnerOnline: online }));
 
     return () => {
