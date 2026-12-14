@@ -1,11 +1,11 @@
 import { forwardRef, useImperativeHandle, useRef } from 'react';
-import { WebView } from 'react-native-webview';
+import { WebView, type WebViewHandle } from './WebViewCompat';
 import type { SurfaceProps, VideoHandle } from './types';
 import { youtubeHtml } from './youtubeHtml';
 
 /** YouTube через официальный IFrame API во WebView, без собственных контролов YouTube. */
 export const YouTubeSurface = forwardRef<VideoHandle, SurfaceProps>(function YouTubeSurface({ session, onProgress, onReady }, ref) {
-  const web = useRef<WebView>(null);
+  const web = useRef<WebViewHandle>(null);
   const run = (cmd: string, arg?: number) =>
     web.current?.injectJavaScript(`window.cmd(${JSON.stringify(cmd)}, ${arg ?? 'undefined'}); true;`);
 

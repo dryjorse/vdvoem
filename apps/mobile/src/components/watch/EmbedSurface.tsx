@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle } from 'react';
-import { WebView } from 'react-native-webview';
+import { WebView } from './WebViewCompat';
 import { embedUrl } from './embedUrl';
 import type { SurfaceProps, VideoHandle } from './types';
 
