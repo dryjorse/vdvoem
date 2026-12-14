@@ -89,7 +89,25 @@
         }
       ],
       "@config-plugins/react-native-callkeep",
-      "expo-audio",
+      [
+        "expo-video",
+        {
+          "supportsPictureInPicture": true,
+          "supportsBackgroundPlayback": true
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "enableBackgroundPlayback": true
+        }
+      ],
+      [
+        "expo-pip",
+        {
+          "icons": []
+        }
+      ],
       [
         "expo-widgets",
         {
