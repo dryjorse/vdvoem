@@ -89,7 +89,34 @@
         }
       ],
       "@config-plugins/react-native-callkeep",
-      "expo-audio"
+      "expo-audio",
+      [
+        "expo-widgets",
+        {
+          "groupIdentifier": "group.app.vdvoem",
+          "enableAndroid": true,
+          "widgets": [
+            {
+              "name": "PartnerWidget",
+              "displayName": "Вдвоём",
+              "description": "Статус партнёра, дни вместе и ваш статус",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium"
+                ]
+              },
+              "android": {
+                "minWidth": 250,
+                "minHeight": 110,
+                "targetCellWidth": 4,
+                "targetCellHeight": 2,
+                "resizeMode": "both"
+              }
+            }
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
