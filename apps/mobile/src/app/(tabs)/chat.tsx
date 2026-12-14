@@ -4,10 +4,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInUp, LinearTransition } from 'react-native-reanimated';
 import { MOOD_META } from '@vdvoem/shared';
+import { CallIcon, ICONS } from '../../components/call/CallControls';
 import { IconSend } from '../../components/icons';
 import { Mood } from '../../components/Mood';
 import { TypingDots } from '../../components/TypingDots';
 import { Avatar, Screen, Tap } from '../../components/ui';
+import { startCall } from '../../lib/calls';
 import type { LocalMessage } from '../../lib/messagesCache';
 import { useMessages, usePaired, useSendMessage, useStatuses } from '../../lib/queries';
 import { getSocket, useLive } from '../../lib/realtime';
@@ -134,7 +136,18 @@ export default function Chat() {
             {sub}
           </Text>
         </View>
-        {partnerStatus && <Mood mood={partnerStatus.mood} size={44} />}
+        {partnerStatus && <Mood mood={partnerStatus.mood} size={40} />}
+        {(['audio', 'video'] as const).map((k) => (
+          <Tap
+            key={k}
+            accessibilityRole="button"
+            accessibilityLabel={k === 'video' ? 'Видеозвонок' : 'Позвонить'}
+            onPress={() => startCall(k === 'video')}
+            style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <CallIcon d={k === 'video' ? ICONS.video : ICONS.phone} size={20} color={colors.accent} />
+          </Tap>
+        ))}
       </View>
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }} keyboardVerticalOffset={0}>

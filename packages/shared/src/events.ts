@@ -1,5 +1,6 @@
 import type { CoupleDto, MessageDto, StatusDto } from './types.js';
 import type { SendMessageInput } from './schemas.js';
+import type { CallDto } from './calls.js';
 import type { Reaction, WatchControlInput, WatchSessionDto } from './watch.js';
 import type { AnyGameDto, Stroke } from './games/index.js';
 
@@ -23,6 +24,8 @@ export interface ServerToClientEvents {
   'game:hearts': (hearts: number) => void;
   /** Штрих, который партнёр рисует прямо сейчас (не сохраняется). */
   'game:ink': (payload: { id: string; s: Stroke }) => void;
+  /** Состояние звонка пары: входящий, идёт, завершён. */
+  'call:state': (call: CallDto) => void;
 }
 
 /** События клиент → сервер. */

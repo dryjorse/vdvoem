@@ -122,3 +122,25 @@ export const games = pgTable(
 );
 
 export type Game = typeof games.$inferSelect;
+
+/** Звонки пары: и текущий (ringing/active), и история. */
+export const calls = pgTable(
+  'calls',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    coupleId: uuid('couple_id')
+      .notNull()
+      .references(() => couples.id, { onDelete: 'cascade' }),
+    callerId: uuid('caller_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    video: boolean('video').notNull(),
+    status: varchar('status', { length: 10 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    answeredAt: timestamp('answered_at', { withTimezone: true }),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+  },
+  (t) => [index('calls_couple_created_idx').on(t.coupleId, t.createdAt)],
+);
+
+export type Call = typeof calls.$inferSelect;

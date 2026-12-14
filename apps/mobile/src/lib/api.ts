@@ -1,5 +1,7 @@
 import type {
   AnyGameDto,
+  CallDto,
+  CallJoinDto,
   AuthResponse,
   GameKind,
   GamesOverview,
@@ -66,6 +68,10 @@ export const api = {
   watch: () => request<WatchSessionDto | null>('GET', '/watch'),
   startWatch: (url: string) => request<WatchSessionDto>('POST', '/watch', { url }),
   endWatch: () => request<void>('DELETE', '/watch'),
+  currentCall: () => request<{ enabled: boolean; call: CallDto | null }>('GET', '/calls/current'),
+  startCall: (video: boolean) => request<CallJoinDto>('POST', '/calls', { video }),
+  acceptCall: (id: string) => request<CallJoinDto>('POST', `/calls/${id}/accept`),
+  hangupCall: (id: string) => request<CallDto>('POST', `/calls/${id}/hangup`),
   games: () => request<GamesOverview>('GET', '/games'),
   startGame: (kind: GameKind, fresh?: boolean) => request<AnyGameDto>('POST', '/games', { kind, fresh }),
   gameMove: (id: string, move: unknown) => request<AnyGameDto>('POST', `/games/${id}/moves`, { move }),
