@@ -1,0 +1,78 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main, 'build/**']
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: Адрес сервера, который будет зашит в приложение
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      EXPO_PUBLIC_API_URL: ${{ inputs.api_url || vars.API_URL || 'https://vdvoem-api.onrender.com' }}
+      EXPO_NO_TELEMETRY: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:shared
+
+      - name: Генерация Android-проекта
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Сборка APK
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+
+      - name: Имя файла
+        id: name
+        run: |
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk vdvoem-${{ github.run_number }}.apk
+          echo "file=vdvoem-${{ github.run_number }}.apk" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vdvoem-apk
+          path: ${{ steps.name.outputs.file }}
+
+      - name: Публикация в Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: Вдвоём, сборка ${{ github.run_number }}
+          prerelease: ${{ github.ref != 'refs/heads/main' }}
+          target_commitish: ${{ github.sha }}
+          body: |
+            APK для Android. Сервер: ${{ env.EXPO_PUBLIC_API_URL }}
+            Скачайте файл ниже на телефон и откройте его (разрешите установку из неизвестных источников).
+          files: ${{ steps.name.outputs.file }}
+
+  server-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Проверка сборки Docker-образа сервера
+        run: docker build -t vdvoem-api .
