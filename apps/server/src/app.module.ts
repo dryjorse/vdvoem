@@ -5,6 +5,7 @@ import { CouplesModule } from './couples/couples.module.js';
 import { DbModule } from './db/db.module.js';
 import { RealtimeModule } from './realtime/realtime.module.js';
 import { StatusModule } from './status/status.module.js';
+import { WatchModule } from './watch/watch.module.js';
 
 @Controller()
 class HealthController {
@@ -15,7 +16,7 @@ class HealthController {
 }
 
 @Module({
-  imports: [DbModule, RealtimeModule, AuthModule, CouplesModule, StatusModule, ChatModule],
+  imports: [DbModule, RealtimeModule, AuthModule, CouplesModule, StatusModule, ChatModule, WatchModule],
   controllers: [HealthController],
 })
 export class AppModule {}

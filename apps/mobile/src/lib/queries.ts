@@ -4,6 +4,7 @@ import { api } from './api';
 import { upsertMessage, type LocalMessage } from './messagesCache';
 import { keys, queryClient } from './queryClient';
 import { getSocket } from './realtime';
+import { useClock } from './watchBus';
 import { useSession } from './session';
 
 export function useCouple() {
@@ -79,4 +80,17 @@ export function useSendMessage() {
       upsertMessage({ ...draft, pending: false, failed: true });
     }
   };
+}
+
+export function useWatch() {
+  const paired = usePaired();
+  return useQuery({
+    queryKey: keys.watch,
+    queryFn: async () => {
+      const w = await api.watch();
+      if (w) useClock.getState().sync(w.serverNow);
+      return w;
+    },
+    enabled: !!paired,
+  });
 }

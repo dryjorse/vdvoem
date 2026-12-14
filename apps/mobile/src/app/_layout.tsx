@@ -58,6 +58,7 @@ function RootStack() {
       <Stack.Screen name="invite" />
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="connected" />
+      <Stack.Screen name="player" options={{ animation: 'slide_from_bottom', contentStyle: { backgroundColor: '#1C0E20' } }} />
       <Stack.Screen name="j/[code]" />
     </Stack>
   );
