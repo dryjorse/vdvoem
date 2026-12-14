@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Rect } from 'react-native-svg';
 import { expectedPosition, REACTIONS, type WatchControlInput } from '@vdvoem/shared';
 import { IconBack, IconSend } from '../components/icons';
 import { Curtain } from '../components/watch/Curtain';
@@ -15,6 +16,7 @@ import { useMessages, usePaired, useSendMessage, useWatch } from '../lib/queries
 import { keys, queryClient } from '../lib/queryClient';
 import { getSocket, useLive } from '../lib/realtime';
 import { useSession } from '../lib/session';
+import { pip } from '../lib/pip';
 import { useClock } from '../lib/watchBus';
 import { colors, fonts } from '../theme';
 
@@ -50,6 +52,17 @@ export default function Player() {
     return () => clearTimeout(id);
   }, [session?.id, session?.anchorAt]); // eslint-disable-line react-hooks/exhaustive-deps
   const full = session?.sync === 'full';
+  const isAudio = session?.provider === 'audio';
+  const inPip = pip.useIsInPip();
+  const canPip = !isAudio && (pip.available() || (Platform.OS === 'ios' && session?.provider === 'file'));
+  // Свернули приложение во время фильма — он продолжается в маленьком окне (Android).
+  useEffect(() => {
+    if (isAudio) return;
+    pip.setAuto(true);
+    return () => {
+      pip.setAuto(false);
+    };
+  }, [isAudio]);
   const [barW, setBarW] = useState(0);
 
   // Сеанс завершён (нами или партнёром): закрываем плеер.
@@ -77,6 +90,9 @@ export default function Player() {
     setProgress(p);
   }, []);
   const onReady = useCallback(() => {}, []);
+  const onExternalControl = useCallback((action: 'play' | 'pause', position: number) => {
+    getSocket()?.emit('watch:control', { action, position });
+  }, []);
 
   function control(input: WatchControlInput) {
     if (input.action === 'play') handle.current?.play();
@@ -92,6 +108,12 @@ export default function Player() {
 
   if (!session) return <View style={{ flex: 1, backgroundColor: DARK }} />;
 
+  const surface = (
+    <VideoSurface ref={handle} session={session} onProgress={onProgress} onReady={onReady} onExternalControl={onExternalControl} />
+  );
+  // В окне «картинка в картинке» показываем только видео.
+  if (inPip) return <View style={{ flex: 1, backgroundColor: '#000' }}>{surface}</View>;
+
   const dur = progress.duration ?? 0;
   const pct = dur > 0 ? Math.min(1, progress.time / dur) : 0;
 
@@ -104,19 +126,32 @@ export default function Player() {
           </Tap>
           <View style={{ flex: 1 }}>
             <Text numberOfLines={1} style={{ fontFamily: fonts.display, fontSize: 16, color: '#FFFFFF' }}>
-              {session.title || 'Смотрим вместе'}
+              {session.title || (isAudio ? 'Слушаем вместе' : 'Смотрим вместе')}
             </Text>
             <Text style={{ fontFamily: fonts.semibold, fontSize: 12, color: online ? '#7FE0A8' : 'rgba(255,255,255,0.6)' }}>
-              {couple?.partner?.name} {online ? 'смотрит с вами' : 'отключился'}
+              {couple?.partner?.name} {online ? (isAudio ? 'слушает с вами' : 'смотрит с вами') : 'не в сети'}
             </Text>
           </View>
+          {canPip && (
+            <Tap
+              accessibilityRole="button"
+              accessibilityLabel="Картинка в картинке"
+              onPress={() => (Platform.OS === 'android' ? pip.enter() : handle.current?.pip?.())}
+              style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <Rect x={3} y={5} width={18} height={14} rx={2} />
+                <Rect x={12} y={12} width={7} height={5} rx={1} fill="#FFFFFF" />
+              </Svg>
+            </Tap>
+          )}
           <Pressable accessibilityRole="button" onPress={() => end.mutate()} hitSlop={8}>
             <Text style={{ fontFamily: fonts.extrabold, fontSize: 14, color: '#FF8FA8' }}>Завершить</Text>
           </Pressable>
         </View>
 
-        <View style={{ width: '100%', aspectRatio: 16 / 9, backgroundColor: '#000' }}>
-          <VideoSurface ref={handle} session={session} onProgress={onProgress} onReady={onReady} />
+        <View style={{ width: '100%', aspectRatio: isAudio ? 16 / 10 : 16 / 9, backgroundColor: '#000' }}>
+          {surface}
           <ReactionLayer />
         </View>
 
@@ -176,7 +211,7 @@ export default function Player() {
           ))}
         </View>
 
-        <MiniChat myId={me?.id} />
+        <MiniChat myId={me?.id} placeholder={isAudio ? 'Комментарий к треку' : 'Комментарий к фильму'} />
       </SafeAreaView>
       {!introDone && introLeft > 0 && <Curtain durationMs={introLeft} onDone={() => {}} />}
     </View>
@@ -187,7 +222,7 @@ const ctl = { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(25
 const ctlText = { fontFamily: fonts.extrabold, fontSize: 15, color: '#FFFFFF' };
 
 /** Переписка прямо под фильмом. */
-function MiniChat({ myId }: { myId?: string }) {
+function MiniChat({ myId, placeholder }: { myId?: string; placeholder: string }) {
   const q = useMessages();
   const send = useSendMessage();
   const [text, setText] = useState('');
@@ -212,7 +247,7 @@ function MiniChat({ myId }: { myId?: string }) {
         <TextInput
           value={text}
           onChangeText={setText}
-          placeholder="Комментарий к фильму"
+          placeholder={placeholder}
           placeholderTextColor="rgba(255,255,255,0.45)"
           accessibilityLabel="Сообщение"
           onSubmitEditing={() => {

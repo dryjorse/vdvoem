@@ -7,6 +7,8 @@ describe('распознавание ссылок', () => {
     ['https://m.youtube.com/shorts/abcDEF12345', 'youtube', 'abcDEF12345', 'full'],
     ['https://cdn.example.com/movie.mp4', 'file', null, 'full'],
     ['https://example.com/stream/index.m3u8', 'file', null, 'full'],
+    ['https://cdn.example.com/songs/our-song.mp3', 'audio', null, 'full'],
+    ['https://cdn.example.com/a/track.M4A?x=1', 'audio', null, 'full'],
     ['https://vimeo.com/76979871', 'vimeo', '76979871', 'start'],
     ['https://rutube.ru/video/abc123def/', 'rutube', 'abc123def', 'start'],
     ['https://vkvideo.ru/video-1_2', 'vk', null, 'start'],
