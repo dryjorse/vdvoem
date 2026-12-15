@@ -7,6 +7,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { queryClient } from '../lib/queryClient';
 import { useCouple } from '../lib/queries';
 import { useJustConnected } from '../lib/justConnected';
@@ -87,10 +88,13 @@ export default function RootLayout() {
   if (!fontsLoaded) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <QueryClientProvider client={queryClient}>
-        <StatusBar style="dark" />
-        <RootStack />
-      </QueryClientProvider>
+      {/* Клавиатура: на Android (edge-to-edge) системный adjustResize не сдвигает экран, поэтому управляем сами. */}
+      <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
+        <QueryClientProvider client={queryClient}>
+          <StatusBar style="dark" />
+          <RootStack />
+        </QueryClientProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }

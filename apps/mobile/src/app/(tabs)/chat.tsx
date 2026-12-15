@@ -1,7 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, useWindowDimensions, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { Text, TextInput } from '../../components/text';
 import Animated, { FadeIn, FadeInUp, LinearTransition } from 'react-native-reanimated';
 import { MOOD_META } from '@vdvoem/shared';
 import { CallIcon, ICONS } from '../../components/call/CallControls';
@@ -71,6 +73,7 @@ export default function Chat() {
   const q = useMessages();
   const send = useSendMessage();
   const focused = useIsFocused();
+  const narrow = useWindowDimensions().width < 380;
   const [text, setText] = useState('');
   const typingSent = useRef(false);
   const typingTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -123,20 +126,22 @@ export default function Chat() {
 
   return (
     <Screen edges={['top']} glow="none">
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 12, backgroundColor: colors.bg }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: narrow ? 8 : 12, paddingHorizontal: narrow ? 16 : 20, paddingVertical: 12, backgroundColor: colors.bg }}>
         <View>
           <Avatar who="partner" name={name} />
           {partnerOnline && (
             <View style={{ position: 'absolute', right: 0, bottom: 0, width: 13, height: 13, borderRadius: 7, backgroundColor: colors.online, borderWidth: 2.5, borderColor: colors.bg }} />
           )}
         </View>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontFamily: fonts.display, fontSize: 18, color: colors.text }}>{name}</Text>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text numberOfLines={1} style={{ fontFamily: fonts.display, fontSize: 18, color: colors.text }}>
+            {name}
+          </Text>
           <Text numberOfLines={1} style={{ fontFamily: fonts.semibold, fontSize: 13, color: partnerTyping || partnerOnline ? colors.online : colors.textSecondary }}>
             {sub}
           </Text>
         </View>
-        {partnerStatus && <Mood mood={partnerStatus.mood} size={40} />}
+        {partnerStatus && !narrow && <Mood mood={partnerStatus.mood} size={40} />}
         {(['audio', 'video'] as const).map((k) => (
           <Tap
             key={k}
@@ -150,7 +155,7 @@ export default function Chat() {
         ))}
       </View>
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }} keyboardVerticalOffset={0}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         {q.isPending ? (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
             <ActivityIndicator color={colors.accent} />
@@ -174,10 +179,10 @@ export default function Chat() {
               ) : undefined
             }
             ListEmptyComponent={
-              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, transform: [{ scaleY: -1 }], paddingVertical: 40 }}>
+              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, transform: [{ scaleY: -1 }], paddingVertical: 40, paddingHorizontal: 8 }}>
                 <Mood mood="love" size={110} />
-                <Text style={{ fontFamily: fonts.extrabold, fontSize: 17, color: colors.text }}>Здесь начнётся ваша переписка</Text>
-                <Text style={{ fontFamily: fonts.regular, fontSize: 14, color: colors.textSecondary }}>Напишите что-нибудь тёплое</Text>
+                <Text style={{ textAlign: 'center', fontFamily: fonts.extrabold, fontSize: 17, color: colors.text }}>Здесь начнётся ваша переписка</Text>
+                <Text style={{ textAlign: 'center', fontFamily: fonts.regular, fontSize: 14, color: colors.textSecondary }}>Напишите что-нибудь тёплое</Text>
               </View>
             }
           />

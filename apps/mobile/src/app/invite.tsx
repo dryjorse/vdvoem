@@ -1,7 +1,9 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
+import { Pressable, Share, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { Text, TextInput, MAX_FONT_SCALE } from '../components/text';
 import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Line } from 'react-native-svg';
@@ -17,6 +19,7 @@ import { usePendingInvite } from '../lib/pendingInvite';
 import { keys, queryClient } from '../lib/queryClient';
 import { useSession } from '../lib/session';
 import { colors, fonts, gradients } from '../theme';
+import { KEYBOARD_GAP } from '../lib/keyboard';
 
 type Tab = 'mine' | 'enter';
 
@@ -29,37 +32,35 @@ export default function Invite() {
 
   return (
     <Screen glow="right">
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, padding: 24, paddingTop: 20 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Label>Шаг 3 из 3</Label>
-            <Pressable accessibilityRole="button" onPress={signOut} hitSlop={10}>
-              <Text style={{ fontFamily: fonts.bold, fontSize: 14, color: colors.link }}>Выйти</Text>
-            </Pressable>
-          </View>
-          <Animated.View entering={FadeInDown.duration(550)} style={{ marginTop: 18 }}>
-            <Title>Пригласите пару</Title>
-            <Body style={{ marginTop: 8 }}>
-              Отправьте код или ссылку. Как только партнёр присоединится, у вас появится общее пространство.
-            </Body>
-          </Animated.View>
-          <Animated.View entering={FadeInDown.delay(80).duration(550)} style={{ marginTop: 20 }}>
-            <Segmented
-              options={[
-                { key: 'mine', label: 'Мой код' },
-                { key: 'enter', label: 'У меня есть код' },
-              ]}
-              value={tab}
-              onChange={setTab}
-            />
-          </Animated.View>
-          {tab === 'mine' ? (
-            <MyCode myName={me?.name} onToast={setToast} />
-          ) : (
-            <EnterCode initial={pending.code ?? ''} onDone={() => pending.set(null)} />
-          )}
-        </ScrollView>
-      </KeyboardAvoidingView>
+      <KeyboardAwareScrollView bottomOffset={KEYBOARD_GAP} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, padding: 24, paddingTop: 20 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Label>Шаг 3 из 3</Label>
+          <Pressable accessibilityRole="button" onPress={signOut} hitSlop={10}>
+            <Text style={{ fontFamily: fonts.bold, fontSize: 14, color: colors.link }}>Выйти</Text>
+          </Pressable>
+        </View>
+        <Animated.View entering={FadeInDown.duration(550)} style={{ marginTop: 18 }}>
+          <Title>Пригласите пару</Title>
+          <Body style={{ marginTop: 8 }}>
+            Отправьте код или ссылку. Как только партнёр присоединится, у вас появится общее пространство.
+          </Body>
+        </Animated.View>
+        <Animated.View entering={FadeInDown.delay(80).duration(550)} style={{ marginTop: 20 }}>
+          <Segmented
+            options={[
+              { key: 'mine', label: 'Мой код' },
+              { key: 'enter', label: 'У меня есть код' },
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
+        </Animated.View>
+        {tab === 'mine' ? (
+          <MyCode myName={me?.name} onToast={setToast} />
+        ) : (
+          <EnterCode initial={pending.code ?? ''} onDone={() => pending.set(null)} />
+        )}
+      </KeyboardAwareScrollView>
       <Toast text={toast} onHide={hideToast} />
     </Screen>
   );
@@ -212,7 +213,7 @@ function EnterCode({ initial, onDone }: { initial: string; onDone: () => void })
           }}
         />
         {join.isError && (
-          <Animated.Text entering={FadeIn} style={{ fontFamily: fonts.bold, fontSize: 14, color: colors.accent }}>
+          <Animated.Text maxFontSizeMultiplier={MAX_FONT_SCALE} entering={FadeIn} style={{ fontFamily: fonts.bold, fontSize: 14, color: colors.accent }}>
             {(join.error as Error).message}
           </Animated.Text>
         )}

@@ -1,7 +1,8 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './text';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -80,11 +81,15 @@ export function DaysCard({ startedOn }: { startedOn: string | null }) {
       >
         <View style={{ position: 'absolute', right: -30, top: -30, width: 160, height: 160, borderRadius: 80, backgroundColor: 'rgba(255,255,255,0.1)' }} />
         <BeatingHeart />
-        <Text style={{ fontFamily: fonts.bold, fontSize: 14, color: '#FFFFFF', opacity: 0.92 }}>Вы вместе уже</Text>
+        <Text style={{ marginRight: 64, fontFamily: fonts.bold, fontSize: 14, color: '#FFFFFF', opacity: 0.92 }}>Вы вместе уже</Text>
         {startedOn ? (
           <>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10 }}>
-              <Text style={{ fontFamily: fonts.display, fontSize: 56, lineHeight: 64, color: '#FFFFFF', fontVariant: ['tabular-nums'] }}>
+            {/* Большие числа мельче, а «дней» при нехватке места переносится на строку ниже, а не обрезает число. */}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 10 }}>
+              <Text
+                maxFontSizeMultiplier={1}
+                style={{ fontFamily: fonts.display, fontSize: days >= 10000 ? 40 : days >= 1000 ? 48 : 56, lineHeight: 64, color: '#FFFFFF', fontVariant: ['tabular-nums'] }}
+              >
                 {shown.toLocaleString('ru-RU')}
               </Text>
               <Text style={{ fontFamily: fonts.extrabold, fontSize: 18, color: '#FFFFFF' }}>{pluralDays(days)}</Text>
@@ -92,8 +97,8 @@ export function DaysCard({ startedOn }: { startedOn: string | null }) {
             <Text style={{ fontFamily: fonts.semibold, fontSize: 14, color: '#FFFFFF', opacity: 0.92 }}>
               {breakdown(days)} · с {formatRuDate(startedOn)}
             </Text>
-            <View style={{ marginTop: 16, flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: '#FFFFFF' }}>
+            <View style={{ marginTop: 16, flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+              <Text style={{ flexShrink: 1, fontFamily: fonts.bold, fontSize: 13, color: '#FFFFFF' }}>
                 До {mile.target.toLocaleString('ru-RU')} дней
               </Text>
               <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: '#FFFFFF' }}>ещё {mile.left} дн.</Text>
@@ -104,7 +109,7 @@ export function DaysCard({ startedOn }: { startedOn: string | null }) {
           </>
         ) : (
           <>
-            <Text style={{ fontFamily: fonts.display, fontSize: 28, lineHeight: 40, color: '#FFFFFF', marginTop: 4, maxWidth: 230 }}>
+            <Text style={{ fontFamily: fonts.display, fontSize: 28, lineHeight: 36, color: '#FFFFFF', marginTop: 4, marginRight: 64 }}>
               С какого дня считаем?
             </Text>
             <Text style={{ fontFamily: fonts.bold, fontSize: 14, color: colors.gold, marginTop: 10 }}>Укажите дату →</Text>

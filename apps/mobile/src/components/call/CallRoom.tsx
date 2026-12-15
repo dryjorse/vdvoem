@@ -1,7 +1,8 @@
 import { AudioSession, isTrackReference, LiveKitRoom, registerGlobals, useLocalParticipant, useRemoteParticipants, useTracks, VideoTrack } from '@livekit/react-native';
 import { Track } from 'livekit-client';
 import { useEffect, useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Platform, View } from 'react-native';
+import { Text } from '../text';
 import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fonts } from '../../theme';
@@ -84,8 +85,8 @@ function RoomView({ video, partnerName, subtitle, onHangup }: CallRoomProps) {
         </View>
       )}
 
-      <View style={{ position: 'absolute', top: insets.top + 24, left: 0, right: 0, alignItems: 'center' }}>
-        <Text style={{ fontFamily: fonts.display, fontSize: 26, color: '#FFFFFF', textShadowColor: 'rgba(0,0,0,.35)', textShadowRadius: 8 }}>
+      <View style={{ position: 'absolute', top: insets.top + 24, left: 24, right: 24, alignItems: 'center' }}>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontFamily: fonts.display, fontSize: 26, color: '#FFFFFF', textShadowColor: 'rgba(0,0,0,.35)', textShadowRadius: 8 }}>
           {partnerName}
         </Text>
         <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: 'rgba(255,255,255,0.85)', marginTop: 4 }}>

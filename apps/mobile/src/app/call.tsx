@@ -3,7 +3,8 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text, MAX_FONT_SCALE } from '../components/text';
 import Animated, { FadeIn, FadeInUp, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { isLiveCall } from '@vdvoem/shared';
@@ -88,8 +89,15 @@ export default function CallScreen() {
           <Text style={{ fontFamily: fonts.bold, fontSize: 14, color: 'rgba(255,255,255,0.75)' }}>
             {call?.video ? 'Видеозвонок' : 'Аудиозвонок'}
           </Text>
-          <Text style={{ fontFamily: fonts.display, fontSize: 30, color: '#FFFFFF' }}>{name}</Text>
-          <Animated.Text key={String(call?.status) + String(error)} entering={FadeIn} style={{ fontFamily: fonts.bold, fontSize: 16, color: 'rgba(255,255,255,0.85)', textAlign: 'center', paddingHorizontal: 24 }}>
+          <Text
+            numberOfLines={2}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
+            style={{ fontFamily: fonts.display, fontSize: 30, color: '#FFFFFF', textAlign: 'center', paddingHorizontal: 24 }}
+          >
+            {name}
+          </Text>
+          <Animated.Text maxFontSizeMultiplier={MAX_FONT_SCALE} key={String(call?.status) + String(error)} entering={FadeIn} style={{ fontFamily: fonts.bold, fontSize: 16, color: 'rgba(255,255,255,0.85)', textAlign: 'center', paddingHorizontal: 24 }}>
             {error
               ? error
               : incoming

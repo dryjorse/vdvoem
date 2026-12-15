@@ -1,4 +1,5 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../text';
 import Svg, { G, Path } from 'react-native-svg';
 import { fonts } from '../../theme';
 import { Tap } from '../ui';
@@ -62,7 +63,13 @@ export function RoundButton({
       >
         <CallIcon d={icon} color={active ? '#3A1D3F' : '#FFFFFF'} fill={fill} />
       </Tap>
-      <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: 'rgba(255,255,255,0.85)' }}>{label}</Text>
+      <Text
+        numberOfLines={2}
+        maxFontSizeMultiplier={1.15}
+        style={{ maxWidth: Math.max(size + 24, 84), textAlign: 'center', fontFamily: fonts.bold, fontSize: 12, color: 'rgba(255,255,255,0.85)' }}
+      >
+        {label}
+      </Text>
     </View>
   );
 }

@@ -1,7 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { Text, MAX_FONT_SCALE } from '../components/text';
 import Animated, { BounceIn, FadeIn, FadeInDown } from 'react-native-reanimated';
 import { FloatingHearts } from '../components/FloatingHearts';
 import { HeartFill, IconCalendar } from '../components/icons';
@@ -12,6 +14,7 @@ import { useJustConnected } from '../lib/justConnected';
 import { usePaired } from '../lib/queries';
 import { keys, queryClient } from '../lib/queryClient';
 import { useSession } from '../lib/session';
+import { KEYBOARD_GAP } from '../lib/keyboard';
 import { colors, fonts } from '../theme';
 
 export default function Connected() {
@@ -44,8 +47,12 @@ export default function Connected() {
   return (
     <Screen>
       <FloatingHearts />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, padding: 24 }}>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+      <KeyboardAwareScrollView
+        bottomOffset={KEYBOARD_GAP}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ flexGrow: 1, padding: 24 }}
+      >
+        <View style={{ flex: 1, minHeight: 300, alignItems: 'center', justifyContent: 'center' }}>
           <Animated.View entering={BounceIn.duration(900)} style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Avatar who="me" name={me?.name} size={88} />
             <View style={{ marginHorizontal: -14, zIndex: 2, width: 52, height: 52, borderRadius: 26, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
@@ -63,7 +70,7 @@ export default function Connected() {
         <Animated.View entering={FadeInDown.delay(500).duration(600)} style={{ gap: 14 }}>
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
             <IconCalendar size={18} color={colors.link} />
-            <Text style={{ fontFamily: fonts.extrabold, fontSize: 15, color: colors.text }}>Когда вы начали встречаться?</Text>
+            <Text style={{ flex: 1, fontFamily: fonts.extrabold, fontSize: 15, color: colors.text }}>Когда вы начали встречаться?</Text>
           </View>
           <Input
             placeholder="14.02.2024"
@@ -75,7 +82,7 @@ export default function Connected() {
             onSubmitEditing={submit}
           />
           {error && (
-            <Animated.Text entering={FadeIn} style={{ fontFamily: fonts.bold, fontSize: 14, color: colors.accent }}>
+            <Animated.Text maxFontSizeMultiplier={MAX_FONT_SCALE} entering={FadeIn} style={{ fontFamily: fonts.bold, fontSize: 14, color: colors.accent }}>
               {error}
             </Animated.Text>
           )}
@@ -84,7 +91,7 @@ export default function Connected() {
             <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: colors.link }}>Позже</Text>
           </Pressable>
         </Animated.View>
-      </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

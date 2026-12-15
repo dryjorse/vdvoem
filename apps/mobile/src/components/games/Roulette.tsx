@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../text';
 import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withTiming, ZoomIn } from 'react-native-reanimated';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import type { GameDto } from '@vdvoem/shared';
@@ -75,9 +76,9 @@ export function Roulette({ game, partnerName }: { game: GameDto<'roulette'>; par
             accessibilityRole="button"
             accessibilityState={{ selected: cat === c.key }}
             onPress={() => setCat(c.key)}
-            style={{ flex: 1, height: 44, borderRadius: 14, backgroundColor: cat === c.key ? colors.accent : colors.surface, alignItems: 'center', justifyContent: 'center' }}
-          >
-            <Text style={{ fontFamily: fonts.extrabold, fontSize: 14, color: cat === c.key ? '#FFFFFF' : colors.textSecondary }}>{c.label}</Text>
+            style={{ flex: 1, minHeight: 44, paddingHorizontal: 6, paddingVertical: 6, borderRadius: 14, backgroundColor: cat === c.key ? colors.accent : colors.surface, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontFamily: fonts.extrabold, fontSize: 14, color: cat === c.key ? '#FFFFFF' : colors.textSecondary }}>{c.label}</Text>
           </Tap>
         ))}
       </View>
@@ -95,7 +96,7 @@ export function Roulette({ game, partnerName }: { game: GameDto<'roulette'>; par
               accessibilityRole="button"
               accessibilityState={{ selected: isFav }}
               onPress={() => move({ t: 'fav', idx: v.current!.idx })}
-              style={{ alignSelf: 'flex-start', flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 12, height: 40, borderRadius: 12, backgroundColor: isFav ? colors.pink : colors.soft }}
+              style={{ alignSelf: 'flex-start', flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 12, minHeight: 40, paddingVertical: 6, borderRadius: 12, backgroundColor: isFav ? colors.pink : colors.soft }}
             >
               <HeartFill size={16} color={isFav ? colors.accent : '#C9A3AE'} />
               <Text style={{ fontFamily: fonts.extrabold, fontSize: 13, color: colors.accentDeep }}>{isFav ? 'В списке «хотим»' : 'Хотим!'}</Text>

@@ -1,4 +1,5 @@
-import { Text, useWindowDimensions, View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
+import { Text, MAX_FONT_SCALE } from '../text';
 import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
 import { SEA, type GameDto, type SeaView } from '@vdvoem/shared';
 import { colors, fonts } from '../../theme';
@@ -107,7 +108,7 @@ export function Sea({ game, partnerName, onAgain }: { game: GameDto<'sea'>; part
           </View>
         )}
         {v.partnerReady && !v.myReady && (
-          <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: colors.online }}>{partnerName ?? 'Партнёр'} уже готов(а)</Text>
+          <Text style={{ textAlign: 'center', fontFamily: fonts.bold, fontSize: 13, color: colors.online }}>{partnerName ?? 'Партнёр'} уже готов(а)</Text>
         )}
         <MoveError error={error} />
       </View>
@@ -141,9 +142,11 @@ export function Sea({ game, partnerName, onAgain }: { game: GameDto<'sea'>; part
         />
       )}
 
-      <View style={{ alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text style={{ fontFamily: fonts.extrabold, fontSize: 14, color: colors.text }}>Море соперника · {partnerName ?? 'партнёр'}</Text>
-        <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: colors.textSecondary }}>осталось кораблей: {v.enemyLeft}</Text>
+      <View style={{ alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+        <Text numberOfLines={2} style={{ flex: 1, fontFamily: fonts.extrabold, fontSize: 14, color: colors.text }}>
+          Море соперника · {partnerName ?? 'партнёр'}
+        </Text>
+        <Text style={{ flexShrink: 0, fontFamily: fonts.bold, fontSize: 13, color: colors.textSecondary }}>кораблей: {v.enemyLeft}</Text>
       </View>
       <Grid
         cells={enemyCells(v)}
@@ -158,7 +161,7 @@ export function Sea({ game, partnerName, onAgain }: { game: GameDto<'sea'>; part
         <Grid cells={myCells(v)} size={small} last={lastOnMe} label="Ваше поле" />
         <View style={{ flex: 1, gap: 4 }}>
           <Text style={{ fontFamily: fonts.extrabold, fontSize: 14, color: colors.text }}>Ваш флот</Text>
-          <Animated.Text key={v.myLeft} entering={FadeIn} style={{ fontFamily: fonts.semibold, fontSize: 13, color: colors.textSecondary }}>
+          <Animated.Text maxFontSizeMultiplier={MAX_FONT_SCALE} key={v.myLeft} entering={FadeIn} style={{ fontFamily: fonts.semibold, fontSize: 13, color: colors.textSecondary }}>
             На плаву: {v.myLeft} из 10
           </Animated.Text>
         </View>

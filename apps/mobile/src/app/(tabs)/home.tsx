@@ -1,6 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
+import { Text } from '../../components/text';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { MOOD_META } from '@vdvoem/shared';
 import { DaysCard } from '../../components/DaysCard';
@@ -39,14 +40,16 @@ function Tile({
         <LinearGradient colors={grad} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={{ padding: 16, borderRadius: 22, gap: 22 }}>
           {!!badge && (
             <View style={{ position: 'absolute', top: 14, right: 14, minWidth: 24, height: 24, paddingHorizontal: 7, borderRadius: 12, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ color: '#FFFFFF', fontFamily: fonts.extrabold, fontSize: 13 }}>{badge}</Text>
+              <Text style={{ color: '#FFFFFF', fontFamily: fonts.extrabold, fontSize: 13 }}>{badge > 99 ? '99+' : badge}</Text>
             </View>
           )}
           <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
             {icon}
           </View>
           <View>
-            <Text style={{ fontFamily: fonts.extrabold, fontSize: 16, color: colors.text }}>{title}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ fontFamily: fonts.extrabold, fontSize: 16, color: colors.text }}>
+              {title}
+            </Text>
             <Text numberOfLines={1} style={{ fontFamily: fonts.semibold, fontSize: 13, color: subColor }}>
               {sub}
             </Text>
@@ -62,16 +65,18 @@ export default function Home() {
   const couple = usePaired();
   const { mine, partner } = useStatuses();
   const online = useLive((s) => s.partnerOnline);
+  // На узких экранах кнопка «Ответить» уходит под текст статуса, чтобы ему хватило ширины.
+  const compact = useWindowDimensions().width < 380;
   const unread = useUnread();
   const partnerName = couple?.partner?.name ?? 'Партнёр';
 
   return (
     <Screen edges={['top']}>
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 32, gap: 16 }} showsVerticalScrollIndicator={false}>
-        <Animated.View entering={FadeInDown.duration(600)} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <View>
-            <Text style={{ fontFamily: fonts.semibold, fontSize: 14, color: colors.textSecondary }}>{greeting()}</Text>
-            <Text style={{ fontFamily: fonts.display, fontSize: 22, color: colors.text }}>{me?.name}</Text>
+        <Animated.View entering={FadeInDown.duration(600)} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={1} style={{ fontFamily: fonts.semibold, fontSize: 14, color: colors.textSecondary }}>{greeting()}</Text>
+            <Text numberOfLines={1} style={{ fontFamily: fonts.display, fontSize: 22, color: colors.text }}>{me?.name}</Text>
           </View>
           <View style={{ flexDirection: 'row' }}>
             <Avatar who="me" name={me?.name} />
@@ -102,17 +107,20 @@ export default function Home() {
               />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: colors.textSecondary }}>
-                Статус: {partnerName}
+              <Text numberOfLines={1} style={{ fontFamily: fonts.bold, fontSize: 13, color: colors.textSecondary }}>
+                {partnerName}
                 {partner ? ` · ${ago(partner.updatedAt)}` : ''}
               </Text>
-              <Text numberOfLines={2} style={{ fontFamily: fonts.extrabold, fontSize: 17, color: colors.text, marginTop: 2 }}>
+              <Text numberOfLines={compact ? 3 : 2} style={{ fontFamily: fonts.extrabold, fontSize: compact ? 16 : 17, color: colors.text, marginTop: 2 }}>
                 {partner ? partner.text || MOOD_META[partner.mood].label : 'Пока без статуса'}
               </Text>
-            </View>
-            <View style={{ paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.soft }}>
-              <Text style={{ fontFamily: fonts.extrabold, fontSize: 13, color: colors.accentDeep }}>Ответить</Text>
-            </View>
+              {compact && <Text style={{ marginTop: 6, fontFamily: fonts.extrabold, fontSize: 13, color: colors.accentDeep }}>Ответить →</Text>}
+              </View>
+              {!compact && (
+                <View style={{ paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.soft }}>
+                  <Text style={{ fontFamily: fonts.extrabold, fontSize: 13, color: colors.accentDeep }}>Ответить</Text>
+                </View>
+              )}
           </Tap>
         </Animated.View>
 

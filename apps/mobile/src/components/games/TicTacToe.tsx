@@ -1,6 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../text';
 import Animated, { useAnimatedProps, useSharedValue, withTiming, ZoomIn } from 'react-native-reanimated';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import type { GameDto, Mark } from '@vdvoem/shared';

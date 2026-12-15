@@ -1,20 +1,8 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { forwardRef, useEffect, type ReactNode } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  type PressableProps,
-  type StyleProp,
-  type TextInputInstance,
-  type TextInputProps,
-  type TextProps,
-  type ViewStyle,
-} from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View, type PressableProps, type StyleProp, type TextInputInstance, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
+import { Text, TextInput } from './text';
 import Animated, {
   FadeInDown,
   FadeOutDown,
@@ -135,7 +123,14 @@ export function Button({
       ) : (
         <>
           {icon}
-          <Text style={[s.btnText, variant !== 'primary' && { color: colors.accentDeep }]}>{title}</Text>
+          <Text
+            numberOfLines={2}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            style={[s.btnText, variant !== 'primary' && { color: colors.accentDeep }]}
+          >
+            {title}
+          </Text>
         </>
       )}
     </>
@@ -268,7 +263,9 @@ export const s = StyleSheet.create({
   body: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24, color: colors.textSecondary },
   label: { fontFamily: fonts.bold, fontSize: 14, color: colors.textSecondary },
   btn: {
-    height: 56,
+    // minHeight, а не height: длинная подпись или крупный системный шрифт переносятся на вторую строку, а не обрезаются.
+    minHeight: 56,
+    paddingVertical: 10,
     borderRadius: 18,
     flexDirection: 'row',
     alignItems: 'center',
@@ -276,7 +273,7 @@ export const s = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 18,
   },
-  btnText: { fontFamily: fonts.extrabold, fontSize: 16, color: '#FFFFFF' },
+  btnText: { flexShrink: 1, textAlign: 'center', fontFamily: fonts.extrabold, fontSize: 16, color: '#FFFFFF' },
   inputBox: {
     borderWidth: 1.5,
     borderRadius: 18,
@@ -286,7 +283,8 @@ export const s = StyleSheet.create({
     shadowOffset: { width: 0, height: 0 },
   },
   input: {
-    height: 54,
+    minHeight: 54,
+    paddingVertical: 12,
     paddingHorizontal: 16,
     fontFamily: fonts.semibold,
     fontSize: 16,
