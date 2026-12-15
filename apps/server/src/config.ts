@@ -20,4 +20,35 @@ export const config = {
     apiSecret: process.env.LIVEKIT_API_SECRET || null,
   },
   publicAppUrl: process.env.PUBLIC_APP_URL ?? 'https://vdvoem.app',
+  /**
+   * Ссылки-приглашения /j/<код>: страница для тех, у кого нет приложения,
+   * и файлы проверки App Links (Android) и Universal Links (iOS).
+   */
+  links: {
+    androidPackage: process.env.ANDROID_PACKAGE || 'app.vdvoem',
+    /**
+     * SHA-256 сертификатов, которыми подписан APK, через запятую.
+     * По умолчанию стоит отпечаток debug.keystore из шаблона Expo: им сейчас
+     * подписывает сборки GitHub Actions. Сменится вместе с ключом подписи.
+     */
+    androidCertSha256: list(
+      process.env.ANDROID_CERT_SHA256,
+      'FA:C6:17:45:DC:09:03:78:6F:B9:ED:E6:2A:96:2B:39:9F:73:48:F0:BB:6F:89:9B:83:32:66:75:91:03:3B:9C',
+    ),
+    /** Team ID из Apple Developer, без него iOS-файл не отдаётся. */
+    appleTeamId: process.env.APPLE_TEAM_ID || null,
+    iosBundleId: process.env.IOS_BUNDLE_ID || 'app.vdvoem',
+    /** Прямая ссылка на установку (магазин или APK). Важнее GitHub-релизов. */
+    appDownloadUrl: process.env.APP_DOWNLOAD_URL || null,
+    /** Если задан токен, /download отдаёт APK из последнего релиза репозитория. */
+    githubRepo: process.env.GITHUB_REPO || 'dryjorse/vdvoem',
+    githubToken: process.env.GITHUB_TOKEN || null,
+  },
 } as const;
+
+function list(value: string | undefined, fallback: string): string[] {
+  return (value || fallback)
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}

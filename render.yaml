@@ -22,6 +22,15 @@ services:
         generateValue: true
       - key: PUBLIC_APP_URL
         value: https://vdvoem.app
+      # Ссылки-приглашения /j/<код> (см. apps/server/src/links).
+      # Отпечаток ключа подписи APK для App Links; по умолчанию стоит ключ сборок GitHub Actions.
+      - key: ANDROID_CERT_SHA256
+        sync: false
+      # Где скачать приложение: прямая ссылка, либо GITHUB_TOKEN (read-only, contents) для APK из релизов.
+      - key: APP_DOWNLOAD_URL
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
   - type: keyvalue
     name: vdvoem-redis
     plan: free

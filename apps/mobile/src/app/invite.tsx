@@ -29,6 +29,10 @@ export default function Invite() {
   const [toast, setToast] = useState<string | null>(null);
   const hideToast = useCallback(() => setToast(null), []);
   const { me, signOut } = useSession();
+  // Ссылка могла прийти, когда экран уже открыт: переключаемся на ввод кода.
+  useEffect(() => {
+    if (pending.code) setTab('enter');
+  }, [pending.code]);
 
   return (
     <Screen glow="right">
@@ -58,7 +62,7 @@ export default function Invite() {
         {tab === 'mine' ? (
           <MyCode myName={me?.name} onToast={setToast} />
         ) : (
-          <EnterCode initial={pending.code ?? ''} onDone={() => pending.set(null)} />
+          <EnterCode key={pending.code ?? ''} initial={pending.code ?? ''} onDone={() => pending.set(null)} />
         )}
       </KeyboardAwareScrollView>
       <Toast text={toast} onHide={hideToast} />
