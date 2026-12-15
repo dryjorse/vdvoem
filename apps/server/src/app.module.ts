@@ -5,6 +5,7 @@ import { ChatModule } from './chat/chat.module.js';
 import { CouplesModule } from './couples/couples.module.js';
 import { DbModule } from './db/db.module.js';
 import { GamesModule } from './games/games.module.js';
+import { LinksModule } from './links/links.controller.js';
 import { RealtimeModule } from './realtime/realtime.module.js';
 import { StatusModule } from './status/status.module.js';
 import { WatchModule } from './watch/watch.module.js';
@@ -18,7 +19,7 @@ class HealthController {
 }
 
 @Module({
-  imports: [DbModule, RealtimeModule, AuthModule, CouplesModule, StatusModule, ChatModule, WatchModule, GamesModule, CallsModule],
+  imports: [DbModule, RealtimeModule, AuthModule, CouplesModule, StatusModule, ChatModule, WatchModule, GamesModule, CallsModule, LinksModule],
   controllers: [HealthController],
 })
 export class AppModule {}

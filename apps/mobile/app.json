@@ -11,9 +11,6 @@
     "ios": {
       "bundleIdentifier": "app.vdvoem",
       "supportsTablet": false,
-      "associatedDomains": [
-        "applinks:vdvoem.app"
-      ],
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "Камера нужна для видеозвонков с партнёром",
@@ -32,23 +29,6 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "intentFilters": [
-        {
-          "action": "VIEW",
-          "autoVerify": true,
-          "data": [
-            {
-              "scheme": "https",
-              "host": "vdvoem.app",
-              "pathPrefix": "/j"
-            }
-          ],
-          "category": [
-            "BROWSABLE",
-            "DEFAULT"
-          ]
-        }
-      ],
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.CAMERA",

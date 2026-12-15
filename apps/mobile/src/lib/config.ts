@@ -11,4 +11,6 @@ function devHost(): string {
 }
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? devHost();
-export const INVITE_URL_BASE = process.env.EXPO_PUBLIC_INVITE_URL ?? 'https://vdvoem.app/j';
+/** Начало ссылки-приглашения, к нему дописывается /<код>. Задаётся в app.config.ts. */
+export const INVITE_URL_BASE: string =
+  (Constants.expoConfig?.extra?.inviteUrl as string | undefined) ?? `${API_URL.replace(/\/$/, '')}/j`;
