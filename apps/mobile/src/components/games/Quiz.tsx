@@ -1,5 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../text';
 import Animated, { FadeInDown, FadeInRight, ZoomIn } from 'react-native-reanimated';
 import type { GameDto, QuizQuestionView } from '@vdvoem/shared';
 import { colors, fonts } from '../../theme';
@@ -39,10 +40,12 @@ export function Quiz({ game, myName, partnerName, onAgain }: Props) {
                       accessibilityRole="button"
                       disabled={busy}
                       onPress={() => move({ q: nextQ, a: who })}
-                      style={{ flex: 1, height: 58, borderRadius: 16, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+                      style={{ flex: 1, minHeight: 58, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 16, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}
                     >
                       <Avatar who={who} name={who === 'me' ? myName : partnerName} size={30} ring="transparent" />
-                      <Text style={{ fontFamily: fonts.extrabold, fontSize: 16, color: colors.text }}>{who === 'me' ? 'Я' : partnerName}</Text>
+                      <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: fonts.extrabold, fontSize: 16, color: colors.text }}>
+                        {who === 'me' ? 'Я' : (partnerName ?? 'Партнёр')}
+                      </Text>
                     </Tap>
                   ))
                 : v.questions[nextQ]!.options!.map((o, i) => (
@@ -119,7 +122,7 @@ export function Quiz({ game, myName, partnerName, onAgain }: Props) {
 
 function Chip({ text, muted }: { text: string; muted?: boolean }) {
   return (
-    <View style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: muted ? colors.bg : colors.soft }}>
+    <View style={{ maxWidth: '100%', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: muted ? colors.bg : colors.soft }}>
       <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: muted ? colors.textSecondary : colors.text }}>{text}</Text>
     </View>
   );

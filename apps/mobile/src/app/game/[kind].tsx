@@ -1,7 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { Text } from '../../components/text';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { GAME_KINDS, GAME_META, type AnyGameDto, type GameDto, type GameKind } from '@vdvoem/shared';
 import { BackButton } from '../../components/BackButton';
@@ -18,6 +20,7 @@ import { api } from '../../lib/api';
 import { removeGame, startGame, useGameOf, useGames } from '../../lib/games';
 import { usePaired } from '../../lib/queries';
 import { useSession } from '../../lib/session';
+import { KEYBOARD_GAP } from '../../lib/keyboard';
 import { colors, fonts } from '../../theme';
 
 export default function GameScreen() {
@@ -64,7 +67,7 @@ export default function GameScreen() {
         <HeartsPill hearts={q.data?.hearts} />
       </View>
 
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 4, paddingBottom: 40, gap: 16 }}>
+      <KeyboardAwareScrollView bottomOffset={KEYBOARD_GAP} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 4, paddingBottom: 40, gap: 16 }}>
         {q.isPending ? (
           <ActivityIndicator color={colors.accent} style={{ marginTop: 40 }} />
         ) : !game || (game.finished && endless) ? (
@@ -87,7 +90,7 @@ export default function GameScreen() {
             </Text>
           </Pressable>
         )}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

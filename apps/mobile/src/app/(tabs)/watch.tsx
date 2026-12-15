@@ -2,7 +2,9 @@ import { useMutation } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { Text } from '../../components/text';
 import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { detectVideo, type WatchSessionDto } from '@vdvoem/shared';
 import { IconCheck, IconLink, IconPlay } from '../../components/icons';
@@ -15,6 +17,7 @@ import { keys, queryClient } from '../../lib/queryClient';
 import { getSocket, useLive } from '../../lib/realtime';
 import { useSession } from '../../lib/session';
 import { colors, fonts, gradients } from '../../theme';
+import { KEYBOARD_GAP } from '../../lib/keyboard';
 
 const SERVICES = [
   { name: 'YouTube', full: true },
@@ -57,69 +60,67 @@ function Start() {
 
   return (
     <Screen edges={['top']}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingBottom: 32, gap: 16 }}>
-          <Animated.View entering={FadeInDown.duration(550)}>
-            <Title style={{ fontSize: 24 }}>Смотреть вместе</Title>
-            <Body style={{ fontSize: 15, marginTop: 4 }}>Вставьте ссылку на фильм или трек, и он пойдёт у вас обоих одновременно</Body>
-          </Animated.View>
+      <KeyboardAwareScrollView bottomOffset={KEYBOARD_GAP} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingBottom: 32, gap: 16 }}>
+        <Animated.View entering={FadeInDown.duration(550)}>
+          <Title style={{ fontSize: 24 }}>Смотреть вместе</Title>
+          <Body style={{ fontSize: 15, marginTop: 4 }}>Вставьте ссылку на фильм или трек, и он пойдёт у вас обоих одновременно</Body>
+        </Animated.View>
 
-          <Animated.View entering={FadeInDown.delay(80).duration(550)}>
-            <LinearGradient colors={gradients.watch} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={{ borderRadius: 28, padding: 20, gap: 14 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6 }}>
-                <Mood mood="love" size={84} />
-                <Mood mood="think" size={84} />
-              </View>
-              <Input
-                placeholder="Ссылка на видео или .mp3"
-                value={url}
-                onChangeText={setUrl}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-                accessibilityLabel="Ссылка на видео"
-                returnKeyType="go"
-                onSubmitEditing={() => detected && start.mutate(url)}
-              />
-              {url.trim() !== '' && (
-                <Animated.View entering={FadeIn} style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-                  <View style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, backgroundColor: colors.surface, flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-                    {detected ? <IconCheck size={14} color={colors.online} /> : <IconLink size={14} color={colors.accent} />}
-                    <Text style={{ fontFamily: fonts.extrabold, fontSize: 13, color: colors.text }}>
-                      {detected ? detected.label : 'Не похоже на ссылку'}
-                    </Text>
-                  </View>
-                  {detected && (
-                    <Text style={{ flex: 1, fontFamily: fonts.semibold, fontSize: 12, color: colors.textMuted }}>
-                      {detected.sync === 'full' ? 'Пауза и перемотка у обоих' : 'Одновременный старт'}
-                    </Text>
-                  )}
-                </Animated.View>
-              )}
-              {start.isError && <Text style={{ fontFamily: fonts.bold, color: colors.accent }}>{(start.error as Error).message}</Text>}
-              <Button
-                title="Позвать смотреть"
-                icon={<IconPlay size={18} color="#FFFFFF" />}
-                disabled={!detected}
-                loading={start.isPending}
-                onPress={() => start.mutate(url)}
-              />
-            </LinearGradient>
-          </Animated.View>
+        <Animated.View entering={FadeInDown.delay(80).duration(550)}>
+          <LinearGradient colors={gradients.watch} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={{ borderRadius: 28, padding: 20, gap: 14 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6 }}>
+              <Mood mood="love" size={84} />
+              <Mood mood="think" size={84} />
+            </View>
+            <Input
+              placeholder="Ссылка на видео или .mp3"
+              value={url}
+              onChangeText={setUrl}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              accessibilityLabel="Ссылка на видео"
+              returnKeyType="go"
+              onSubmitEditing={() => detected && start.mutate(url)}
+            />
+            {url.trim() !== '' && (
+              <Animated.View entering={FadeIn} style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                <View style={{ flexShrink: 1, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, backgroundColor: colors.surface, flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                  {detected ? <IconCheck size={14} color={colors.online} /> : <IconLink size={14} color={colors.accent} />}
+                  <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: fonts.extrabold, fontSize: 13, color: colors.text }}>
+                    {detected ? detected.label : 'Не похоже на ссылку'}
+                  </Text>
+                </View>
+                {detected && (
+                  <Text style={{ flex: 1, fontFamily: fonts.semibold, fontSize: 12, color: colors.textMuted }}>
+                    {detected.sync === 'full' ? 'Пауза и перемотка у обоих' : 'Одновременный старт'}
+                  </Text>
+                )}
+              </Animated.View>
+            )}
+            {start.isError && <Text style={{ fontFamily: fonts.bold, color: colors.accent }}>{(start.error as Error).message}</Text>}
+            <Button
+              title="Позвать смотреть"
+              icon={<IconPlay size={18} color="#FFFFFF" />}
+              disabled={!detected}
+              loading={start.isPending}
+              onPress={() => start.mutate(url)}
+            />
+          </LinearGradient>
+        </Animated.View>
 
-          <Animated.View entering={FadeInDown.delay(160).duration(550)} style={[ui.card, { padding: 16, gap: 10 }]}>
-            <Text style={{ fontFamily: fonts.extrabold, fontSize: 15, color: colors.text }}>Что можно смотреть</Text>
-            {SERVICES.map((s) => (
-              <View key={s.name} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={{ fontFamily: fonts.semibold, fontSize: 14, color: colors.text }}>{s.name}</Text>
-                <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: s.full ? colors.online : colors.textSecondary }}>
-                  {s.full ? 'полная синхронизация' : 'синхронный старт'}
-                </Text>
-              </View>
-            ))}
-          </Animated.View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        <Animated.View entering={FadeInDown.delay(160).duration(550)} style={[ui.card, { padding: 16, gap: 10 }]}>
+          <Text style={{ fontFamily: fonts.extrabold, fontSize: 15, color: colors.text }}>Что можно смотреть</Text>
+          {SERVICES.map((s) => (
+            <View key={s.name} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+              <Text style={{ flex: 1, fontFamily: fonts.semibold, fontSize: 14, color: colors.text }}>{s.name}</Text>
+              <Text style={{ flexShrink: 1, maxWidth: '50%', textAlign: 'right', fontFamily: fonts.bold, fontSize: 13, color: s.full ? colors.online : colors.textSecondary }}>
+                {s.full ? 'полная синхронизация' : 'синхронный старт'}
+              </Text>
+            </View>
+          ))}
+        </Animated.View>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }
@@ -158,8 +159,10 @@ function Lobby({ session }: { session: WatchSessionDto }) {
           <View style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' }}>
             <IconPlay color={colors.accent} />
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontFamily: fonts.extrabold, fontSize: 16, color: colors.text }}>{session.title || label}</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={2} style={{ fontFamily: fonts.extrabold, fontSize: 16, color: colors.text }}>
+              {session.title || label}
+            </Text>
             <Text numberOfLines={1} style={{ fontFamily: fonts.semibold, fontSize: 13, color: colors.textSecondary }}>
               {session.url}
             </Text>
@@ -167,19 +170,21 @@ function Lobby({ session }: { session: WatchSessionDto }) {
         </Animated.View>
 
         <Animated.View entering={FadeInDown.delay(160).duration(550)}>
-          <LinearGradient colors={gradients.invite} style={{ borderRadius: 24, padding: 20, flexDirection: 'row', justifyContent: 'space-around' }}>
+          <LinearGradient colors={gradients.invite} style={{ borderRadius: 24, padding: 20, flexDirection: 'row', justifyContent: 'space-around', gap: 12 }}>
             {[
               { who: 'me' as const, name: me?.name, ready: iAmReady, mood: 'love' as const },
               { who: 'partner' as const, name: couple?.partner?.name, ready: partnerReady, mood: 'think' as const },
             ].map((p) => (
-              <View key={p.who} style={{ alignItems: 'center', gap: 10 }}>
+              <View key={p.who} style={{ flex: 1, alignItems: 'center', gap: 10 }}>
                 <View style={{ width: 96, height: 96, alignItems: 'center', justifyContent: 'center' }}>
                   {p.ready && <PulseRing size={96} color={colors.online} />}
                   <Mood mood={p.ready ? p.mood : 'sleep'} size={86} />
                 </View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%' }}>
                   <Avatar who={p.who} name={p.name} size={24} ring="transparent" />
-                  <Text style={{ fontFamily: fonts.extrabold, fontSize: 15, color: colors.text }}>{p.name}</Text>
+                  <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: fonts.extrabold, fontSize: 15, color: colors.text }}>
+                    {p.name}
+                  </Text>
                 </View>
                 <ReadyBadge ready={p.ready} />
               </View>

@@ -1,6 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from '../../components/text';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { GAME_KINDS, GAME_META, type AnyGameDto, type GameKind } from '@vdvoem/shared';
 import { GAME_STYLE, GameIcon, HeartsPill } from '../../components/games/common';
@@ -61,8 +62,8 @@ export default function Games() {
   return (
     <Screen edges={['top']}>
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 32, gap: 16 }}>
-        <Animated.View entering={FadeInDown.duration(500)} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Title style={{ fontSize: 24 }}>Игры для двоих</Title>
+        <Animated.View entering={FadeInDown.duration(500)} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+   <Title style={{ flex: 1, fontSize: 24 }}>Игры для двоих</Title>
           <HeartsPill hearts={q.data?.hearts} />
         </Animated.View>
 
@@ -73,13 +74,13 @@ export default function Games() {
               <View style={{ position: 'absolute', right: 6, bottom: 54 }}>
                 <Mood mood="love" size={78} />
               </View>
-              <Text style={{ fontFamily: fonts.extrabold, fontSize: 12, letterSpacing: 1, textTransform: 'uppercase', color: '#6B2A1A' }}>
+              <Text style={{ marginRight: 60, fontFamily: fonts.extrabold, fontSize: 12, letterSpacing: 1, textTransform: 'uppercase', color: '#6B2A1A' }}>
                 Игра дня · {GAME_META.who.title}
               </Text>
               <Text style={{ marginTop: 10, marginRight: 70, fontFamily: fonts.display, fontSize: 20, lineHeight: 26, color: colors.text }}>{heroText.title}</Text>
-              <Text style={{ marginTop: 8, fontFamily: fonts.bold, fontSize: 14, color: '#5A2418' }}>{heroText.sub}</Text>
+              <Text style={{ marginTop: 8, marginRight: 70, fontFamily: fonts.bold, fontSize: 14, color: '#5A2418' }}>{heroText.sub}</Text>
               <View style={{ marginTop: 'auto', paddingTop: 14 }}>
-                <View style={{ alignSelf: 'flex-start', height: 48, paddingHorizontal: 22, borderRadius: 16, backgroundColor: colors.toast, justifyContent: 'center' }}>
+                <View style={{ alignSelf: 'flex-start', minHeight: 48, paddingHorizontal: 22, paddingVertical: 10, borderRadius: 16, backgroundColor: colors.toast, justifyContent: 'center' }}>
                   <Text style={{ fontFamily: fonts.extrabold, fontSize: 15, color: '#FFFFFF' }}>{heroText.cta}</Text>
                 </View>
               </View>
@@ -99,9 +100,13 @@ export default function Games() {
                 <View style={{ borderRadius: 14, backgroundColor: GAME_STYLE[g.kind].bg, padding: 4 }}>
                   <GameIcon kind={g.kind} size={40} />
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontFamily: fonts.extrabold, fontSize: 15, color: colors.text }}>{GAME_META[g.kind].title}</Text>
-                  <Text style={{ fontFamily: fonts.semibold, fontSize: 13, color: colors.textSecondary }}>{st.text}</Text>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text numberOfLines={1} style={{ fontFamily: fonts.extrabold, fontSize: 15, color: colors.text }}>
+                    {GAME_META[g.kind].title}
+                  </Text>
+                  <Text numberOfLines={2} style={{ fontFamily: fonts.semibold, fontSize: 13, color: colors.textSecondary }}>
+                    {st.text}
+                  </Text>
                 </View>
                 <LinearGradient
                   colors={st.mine ? gradients.accent : [colors.soft, colors.soft]}
@@ -129,8 +134,12 @@ export default function Games() {
               >
                 <GameIcon kind={k} />
                 <View>
-                  <Text style={{ fontFamily: fonts.extrabold, fontSize: 15, color: colors.text }}>{GAME_META[k].title}</Text>
-                  <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: colors.textMuted }}>{GAME_META[k].meta}</Text>
+                  <Text numberOfLines={2} style={{ fontFamily: fonts.extrabold, fontSize: 15, color: colors.text }}>
+                    {GAME_META[k].title}
+                  </Text>
+                  <Text numberOfLines={2} style={{ fontFamily: fonts.bold, fontSize: 12, color: colors.textMuted }}>
+                    {GAME_META[k].meta}
+                  </Text>
                 </View>
               </Tap>
             </Animated.View>

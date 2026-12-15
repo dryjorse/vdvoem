@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
+import { Text, TextInput } from '../text';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
@@ -119,172 +120,181 @@ export function Draw({ game, partnerName, onAgain }: { game: GameDto<'draw'>; pa
   const shown = [...v.strokes, ...pending.map((p) => p.s)];
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'position' : undefined} keyboardVerticalOffset={60}>
-      <View style={{ gap: 12, alignItems: 'center' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: colors.textSecondary }}>
-            Раунд {v.round + 1} из {v.rounds}
-          </Text>
-          <TurnBanner
-            mine={v.amDrawer}
-            text={v.phase === 'revealed' ? 'Раунд окончен' : v.amDrawer ? 'Вы рисуете' : `Рисует ${partnerName ?? 'партнёр'}`}
-          />
-        </View>
+    <View style={{ gap: 12, alignItems: 'center' }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 8 }}>
+        <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: colors.textSecondary }}>
+          Раунд {v.round + 1} из {v.rounds}
+        </Text>
+        <TurnBanner
+          mine={v.amDrawer}
+          text={v.phase === 'revealed' ? 'Раунд окончен' : v.amDrawer ? 'Вы рисуете' : `Рисует ${partnerName ?? 'партнёр'}`}
+        />
+      </View>
 
-        <Card style={{ alignSelf: 'stretch', alignItems: 'center', paddingVertical: 12 }}>
-          {v.word ? (
-            <Animated.View key={v.word} entering={FadeIn} style={{ alignItems: 'center' }}>
-              <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: colors.textSecondary }}>
-                {v.amDrawer && v.phase === 'drawing' ? 'Нарисуйте слово' : 'Это было слово'}
-              </Text>
-              <Text style={{ fontFamily: fonts.display, fontSize: 24, color: colors.accentDeep }}>{v.word}</Text>
-            </Animated.View>
-          ) : (
-            <View style={{ alignItems: 'center', gap: 6 }}>
-              <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: colors.textSecondary }}>Угадайте слово</Text>
-              <View style={{ flexDirection: 'row', gap: 5 }} accessibilityLabel={`${v.letters} букв`}>
-                {Array.from({ length: v.letters }, (_, i) => (
-                  <View key={i} style={{ width: 16, height: 4, borderRadius: 2, backgroundColor: colors.accent, opacity: 0.6 }} />
-                ))}
-              </View>
-            </View>
-          )}
-        </Card>
-
-        <GestureDetector gesture={pan}>
-          <View
-            accessibilityLabel={v.amDrawer ? 'Холст для рисования' : 'Рисунок партнёра'}
-            style={{ width: size, height: size, borderRadius: 24, backgroundColor: colors.surface, overflow: 'hidden', borderWidth: 2, borderColor: colors.chipBorder }}
-          >
-            <Svg width={size} height={size}>
-              {shown.map((s, i) => (
-                <StrokePath key={i} s={s} k={k} />
-              ))}
-              {live && !v.amDrawer && <StrokePath s={live} k={k} />}
-              {current && <StrokePath s={{ c: color, w, p: current }} k={k} />}
-            </Svg>
-            {shown.length === 0 && !current && !live && (
-              <View pointerEvents="none" style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ fontFamily: fonts.semibold, fontSize: 14, color: '#C9A3AE' }}>
-                  {v.amDrawer ? 'Рисуйте пальцем здесь' : `${partnerName ?? 'Партнёр'} скоро начнёт рисовать`}
-                </Text>
-              </View>
-            )}
-          </View>
-        </GestureDetector>
-
-        {canDraw && (
-          <Animated.View entering={FadeInDown} style={{ alignSelf: 'stretch', gap: 10 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              {INK_COLORS.map((c) => (
-                <Tap
-                  key={c}
-                  accessibilityRole="button"
-                  accessibilityLabel={c === '#FFFFFF' ? 'Ластик' : `Цвет ${c}`}
-                  accessibilityState={{ selected: color === c }}
-                  onPress={() => setColor(c)}
-                  style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: 17,
-                    backgroundColor: c,
-                    borderWidth: color === c ? 3 : 1,
-                    borderColor: color === c ? colors.accentDeep : colors.border,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  {c === '#FFFFFF' && <Text style={{ fontSize: 11, fontFamily: fonts.extrabold, color: colors.textSecondary }}>⌫</Text>}
-                </Tap>
-              ))}
-            </View>
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-              {WIDTHS.map((x) => (
-                <Tap
-                  key={x}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Толщина ${x}`}
-                  accessibilityState={{ selected: w === x }}
-                  onPress={() => setW(x)}
-                  style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: w === x ? colors.pink : colors.surface, alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <View style={{ width: x * 0.7 + 4, height: x * 0.7 + 4, borderRadius: 20, backgroundColor: color === '#FFFFFF' ? colors.textSecondary : color }} />
-                </Tap>
-              ))}
-              <View style={{ flex: 1 }} />
-              <SmallBtn title="Отменить" onPress={() => move({ t: 'undo' })} disabled={busy || v.strokes.length === 0} />
-              <SmallBtn title="Очистить" onPress={() => move({ t: 'clear' })} disabled={busy || v.strokes.length === 0} />
-            </View>
-            <SmallBtn title="Другое слово" onPress={() => move({ t: 'skip' })} disabled={busy} />
-          </Animated.View>
-        )}
-
-        {!v.amDrawer && v.phase === 'drawing' && (
-          <View style={{ alignSelf: 'stretch', flexDirection: 'row', gap: 8 }}>
-            <TextInput
-              value={guess}
-              onChangeText={setGuess}
-              placeholder="Ваш вариант"
-              placeholderTextColor="#B9909B"
-              accessibilityLabel="Ваш вариант"
-              returnKeyType="send"
-              onSubmitEditing={submitGuess}
-              maxLength={40}
-              style={{ flex: 1, height: 52, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, paddingHorizontal: 16, fontFamily: fonts.semibold, fontSize: 16, color: colors.text }}
-            />
-            <Tap
-              accessibilityRole="button"
-              accessibilityLabel="Отправить вариант"
-              onPress={submitGuess}
-              style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}
-            >
-              <IconSend size={20} color="#FFFFFF" />
-            </Tap>
-          </View>
-        )}
-
-        <MoveError error={error} />
-
-        {v.guesses.length > 0 && (
-          <View style={{ alignSelf: 'stretch', flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            {v.guesses.slice(-8).map((g, i) => (
-              <Animated.View
-                key={`${i}-${g.text}`}
-                entering={ZoomIn}
-                style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: g.ok ? '#DDF5E8' : colors.soft }}
-              >
-                <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: g.ok ? '#1F7A4C' : colors.textSecondary, textDecorationLine: g.ok ? 'none' : 'line-through' }}>
-                  {g.text}
-                </Text>
-              </Animated.View>
-            ))}
-          </View>
-        )}
-
-        {v.phase === 'revealed' ? (
-          <Animated.View entering={ZoomIn.springify()} style={{ alignSelf: 'stretch', gap: 10 }}>
-            <Text style={{ textAlign: 'center', fontFamily: fonts.extrabold, fontSize: 16, color: v.guesses.some((g) => g.ok) ? colors.online : colors.textSecondary }}>
-              {v.guesses.some((g) => g.ok) ? 'Угадано! +10 сердечек' : 'В этот раз не угадали'}
+      <Card style={{ alignSelf: 'stretch', alignItems: 'center', paddingVertical: 12 }}>
+        {v.word ? (
+          <Animated.View key={v.word} entering={FadeIn} style={{ alignItems: 'center' }}>
+            <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: colors.textSecondary }}>
+              {v.amDrawer && v.phase === 'drawing' ? 'Нарисуйте слово' : 'Это было слово'}
             </Text>
-            <Button title={v.round + 1 >= v.rounds ? 'Итоги' : 'Следующий раунд'} disabled={busy} onPress={() => move({ t: 'next' })} />
+            <Text style={{ textAlign: 'center', fontFamily: fonts.display, fontSize: 24, color: colors.accentDeep }}>{v.word}</Text>
           </Animated.View>
         ) : (
-          !v.amDrawer && <SmallBtn title="Сдаюсь, покажи слово" onPress={() => move({ t: 'giveup' })} disabled={busy} />
+          <View style={{ alignItems: 'center', gap: 6 }}>
+            <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: colors.textSecondary }}>Угадайте слово</Text>
+            <View style={{ flexDirection: 'row', gap: 5 }} accessibilityLabel={`${v.letters} букв`}>
+              {Array.from({ length: v.letters }, (_, i) => (
+                <View key={i} style={{ width: 16, height: 4, borderRadius: 2, backgroundColor: colors.accent, opacity: 0.6 }} />
+              ))}
+            </View>
+          </View>
         )}
-      </View>
-    </KeyboardAvoidingView>
+      </Card>
+
+      <GestureDetector gesture={pan}>
+        <View
+          accessibilityLabel={v.amDrawer ? 'Холст для рисования' : 'Рисунок партнёра'}
+          style={{ width: size, height: size, borderRadius: 24, backgroundColor: colors.surface, overflow: 'hidden', borderWidth: 2, borderColor: colors.chipBorder }}
+        >
+          <Svg width={size} height={size}>
+            {shown.map((s, i) => (
+              <StrokePath key={i} s={s} k={k} />
+            ))}
+            {live && !v.amDrawer && <StrokePath s={live} k={k} />}
+            {current && <StrokePath s={{ c: color, w, p: current }} k={k} />}
+          </Svg>
+          {shown.length === 0 && !current && !live && (
+            <View pointerEvents="none" style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+              <Text style={{ textAlign: 'center', fontFamily: fonts.semibold, fontSize: 14, color: '#C9A3AE' }}>
+                {v.amDrawer ? 'Рисуйте пальцем здесь' : `${partnerName ?? 'Партнёр'} скоро начнёт рисовать`}
+              </Text>
+            </View>
+          )}
+        </View>
+      </GestureDetector>
+
+      {canDraw && (
+        <Animated.View entering={FadeInDown} style={{ alignSelf: 'stretch', gap: 10 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            {INK_COLORS.map((c) => (
+              <Tap
+                key={c}
+                accessibilityRole="button"
+                accessibilityLabel={c === '#FFFFFF' ? 'Ластик' : `Цвет ${c}`}
+                accessibilityState={{ selected: color === c }}
+                onPress={() => setColor(c)}
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 17,
+                  backgroundColor: c,
+                  borderWidth: color === c ? 3 : 1,
+                  borderColor: color === c ? colors.accentDeep : colors.border,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {c === '#FFFFFF' && <Text style={{ fontSize: 11, fontFamily: fonts.extrabold, color: colors.textSecondary }}>⌫</Text>}
+              </Tap>
+            ))}
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            {WIDTHS.map((x) => (
+              <Tap
+                key={x}
+                accessibilityRole="button"
+                accessibilityLabel={`Толщина ${x}`}
+                accessibilityState={{ selected: w === x }}
+                onPress={() => setW(x)}
+                style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: w === x ? colors.pink : colors.surface, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <View style={{ width: x * 0.7 + 4, height: x * 0.7 + 4, borderRadius: 20, backgroundColor: color === '#FFFFFF' ? colors.textSecondary : color }} />
+              </Tap>
+            ))}
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <SmallBtn grow title="Отменить" onPress={() => move({ t: 'undo' })} disabled={busy || v.strokes.length === 0} />
+              <SmallBtn grow title="Очистить" onPress={() => move({ t: 'clear' })} disabled={busy || v.strokes.length === 0} />
+              <SmallBtn grow title="Другое слово" onPress={() => move({ t: 'skip' })} disabled={busy} />
+            </View>
+        </Animated.View>
+      )}
+
+      {!v.amDrawer && v.phase === 'drawing' && (
+        <View style={{ alignSelf: 'stretch', flexDirection: 'row', gap: 8 }}>
+          <TextInput
+            value={guess}
+            onChangeText={setGuess}
+            placeholder="Ваш вариант"
+            placeholderTextColor="#B9909B"
+            accessibilityLabel="Ваш вариант"
+            returnKeyType="send"
+            onSubmitEditing={submitGuess}
+            maxLength={40}
+            style={{ flex: 1, minHeight: 52, paddingVertical: 12, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, paddingHorizontal: 16, fontFamily: fonts.semibold, fontSize: 16, color: colors.text }}
+          />
+          <Tap
+            accessibilityRole="button"
+            accessibilityLabel="Отправить вариант"
+            onPress={submitGuess}
+            style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <IconSend size={20} color="#FFFFFF" />
+          </Tap>
+        </View>
+      )}
+
+      <MoveError error={error} />
+
+      {v.guesses.length > 0 && (
+        <View style={{ alignSelf: 'stretch', flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {v.guesses.slice(-8).map((g, i) => (
+            <Animated.View
+              key={`${i}-${g.text}`}
+              entering={ZoomIn}
+              style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: g.ok ? '#DDF5E8' : colors.soft }}
+            >
+              <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: g.ok ? '#1F7A4C' : colors.textSecondary, textDecorationLine: g.ok ? 'none' : 'line-through' }}>
+                {g.text}
+              </Text>
+            </Animated.View>
+          ))}
+        </View>
+      )}
+
+      {v.phase === 'revealed' ? (
+        <Animated.View entering={ZoomIn.springify()} style={{ alignSelf: 'stretch', gap: 10 }}>
+          <Text style={{ textAlign: 'center', fontFamily: fonts.extrabold, fontSize: 16, color: v.guesses.some((g) => g.ok) ? colors.online : colors.textSecondary }}>
+            {v.guesses.some((g) => g.ok) ? 'Угадано! +10 сердечек' : 'В этот раз не угадали'}
+          </Text>
+          <Button title={v.round + 1 >= v.rounds ? 'Итоги' : 'Следующий раунд'} disabled={busy} onPress={() => move({ t: 'next' })} />
+        </Animated.View>
+      ) : (
+        !v.amDrawer && <SmallBtn title="Сдаюсь, покажи слово" onPress={() => move({ t: 'giveup' })} disabled={busy} />
+      )}
+    </View>
   );
 }
 
-function SmallBtn({ title, onPress, disabled }: { title: string; onPress: () => void; disabled?: boolean }) {
+function SmallBtn({ title, onPress, disabled, grow }: { title: string; onPress: () => void; disabled?: boolean; grow?: boolean }) {
   return (
     <Tap
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
-      style={{ height: 44, paddingHorizontal: 14, borderRadius: 14, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.5 : 1 }}
-    >
-      <Text style={{ fontFamily: fonts.extrabold, fontSize: 13, color: colors.accentDeep }}>{title}</Text>
+      style={{
+        flexGrow: grow ? 1 : 0,
+        minHeight: 44,
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        borderRadius: 14,
+        backgroundColor: colors.soft,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: disabled ? 0.5 : 1,
+      }}
+      >
+        <Text style={{ textAlign: 'center', fontFamily: fonts.extrabold, fontSize: 13, color: colors.accentDeep }}>{title}</Text>
     </Tap>
   );
 }

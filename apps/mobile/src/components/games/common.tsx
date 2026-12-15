@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useCallback, useState, type ReactNode } from 'react';
-import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { Text, MAX_FONT_SCALE } from '../text';
 import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import type { GameKind } from '@vdvoem/shared';
@@ -37,7 +38,7 @@ export function HeartsPill({ hearts }: { hearts: number | undefined }) {
       style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: colors.surface, shadowColor: colors.accent, shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 6 }, elevation: 2 }}
     >
       <HeartFill size={18} />
-      <Animated.Text key={hearts} entering={ZoomIn.springify()} style={{ fontFamily: fonts.extrabold, fontSize: 15, color: colors.text }}>
+      <Animated.Text maxFontSizeMultiplier={MAX_FONT_SCALE} key={hearts} entering={ZoomIn.springify()} style={{ fontFamily: fonts.extrabold, fontSize: 15, color: colors.text }}>
         {hearts ?? 0}
       </Animated.Text>
     </View>
@@ -70,7 +71,7 @@ export function useMove(id: string) {
 export function MoveError({ error }: { error: string | null }) {
   if (!error) return null;
   return (
-    <Animated.Text entering={FadeIn} accessibilityLiveRegion="polite" style={{ textAlign: 'center', fontFamily: fonts.bold, fontSize: 14, color: colors.accent }}>
+    <Animated.Text maxFontSizeMultiplier={MAX_FONT_SCALE} entering={FadeIn} accessibilityLiveRegion="polite" style={{ textAlign: 'center', fontFamily: fonts.bold, fontSize: 14, color: colors.accent }}>
       {error}
     </Animated.Text>
   );
@@ -82,9 +83,9 @@ export function TurnBanner({ mine, partnerName, text }: { mine: boolean; partner
     <Animated.View
       key={String(mine) + (text ?? '')}
       entering={FadeIn.duration(300)}
-      style={{ alignSelf: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, backgroundColor: mine ? colors.accent : colors.soft }}
+      style={{ alignSelf: 'center', maxWidth: '100%', flexShrink: 1, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, backgroundColor: mine ? colors.accent : colors.soft }}
     >
-      <Text style={{ fontFamily: fonts.extrabold, fontSize: 14, color: mine ? '#FFFFFF' : colors.textSecondary }}>
+      <Text style={{ textAlign: 'center', fontFamily: fonts.extrabold, fontSize: 14, color: mine ? '#FFFFFF' : colors.textSecondary }}>
         {text ?? (mine ? 'Ваш ход' : `Ходит ${partnerName ?? 'партнёр'}`)}
       </Text>
     </Animated.View>

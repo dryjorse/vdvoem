@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from '../components/text';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 import { Mood } from '../components/Mood';
 import { Body, Button, Screen, Title } from '../components/ui';
@@ -11,8 +12,9 @@ const FEATURES = ['Счётчик ваших дней', 'Статусы на в�
 export default function Welcome() {
   return (
     <Screen>
-      <View style={{ flex: 1, paddingHorizontal: 24, paddingBottom: 16 }}>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+      {/* Прокрутка на случай маленького экрана или крупного системного шрифта. */}
+      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 16 }}>
           <Animated.View entering={FadeInUp.duration(700).springify()} style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
             <Mood mood="love" size={128} />
             <View style={{ marginHorizontal: -10, marginBottom: 70 }}>
@@ -42,12 +44,12 @@ export default function Welcome() {
           <Pressable
             accessibilityRole="button"
             onPress={() => router.push({ pathname: '/auth', params: { mode: 'login' } })}
-            style={{ height: 44, alignItems: 'center', justifyContent: 'center' }}
+            style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
           >
-            <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: colors.link }}>У меня уже есть аккаунт</Text>
+            <Text style={{ textAlign: 'center', fontFamily: fonts.bold, fontSize: 15, color: colors.link }}>У меня уже есть аккаунт</Text>
           </Pressable>
         </Animated.View>
-      </View>
+      </ScrollView>
     </Screen>
   );
 }

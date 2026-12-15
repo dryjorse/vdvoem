@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from './text';
 import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { colors, fonts } from '../theme';
 
@@ -51,9 +52,16 @@ export function Segmented<T extends string>({
           accessibilityRole="tab"
           accessibilityState={{ selected: o.key === value }}
           onPress={() => onChange(o.key)}
-          style={{ flex: 1, height: 46, alignItems: 'center', justifyContent: 'center' }}
+          style={{ flex: 1, minHeight: 46, paddingHorizontal: 8, paddingVertical: 6, alignItems: 'center', justifyContent: 'center' }}
         >
-          <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: colors.text }}>{o.label}</Text>
+          <Text
+            numberOfLines={2}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            style={{ textAlign: 'center', fontFamily: fonts.bold, fontSize: 15, color: colors.text }}
+          >
+            {o.label}
+          </Text>
         </Pressable>
       ))}
     </View>

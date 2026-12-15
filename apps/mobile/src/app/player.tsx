@@ -1,7 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { FlatList, Platform, Pressable, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { Text, TextInput } from '../components/text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Rect } from 'react-native-svg';
 import { expectedPosition, REACTIONS, type WatchControlInput } from '@vdvoem/shared';
@@ -228,7 +230,7 @@ function MiniChat({ myId, placeholder }: { myId?: string; placeholder: string })
   const [text, setText] = useState('');
   const items = useMemo(() => (q.data?.pages[0]?.items ?? []).slice(0, 30), [q.data]);
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: 'rgba(255,255,255,0.06)' }}>
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: 'rgba(255,255,255,0.06)' }}>
       <FlatList
         inverted
         data={items}
@@ -255,7 +257,7 @@ function MiniChat({ myId, placeholder }: { myId?: string; placeholder: string })
             setText('');
           }}
           returnKeyType="send"
-          style={{ flex: 1, height: 44, borderRadius: 22, paddingHorizontal: 16, backgroundColor: 'rgba(255,255,255,0.1)', color: '#FFFFFF', fontFamily: fonts.semibold, fontSize: 14 }}
+          style={{ flex: 1, minHeight: 44, paddingVertical: 10, borderRadius: 22, paddingHorizontal: 16, backgroundColor: 'rgba(255,255,255,0.1)', color: '#FFFFFF', fontFamily: fonts.semibold, fontSize: 14 }}
         />
         <Tap
           accessibilityRole="button"

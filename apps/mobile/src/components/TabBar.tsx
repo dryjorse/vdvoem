@@ -1,7 +1,8 @@
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from './text';
 import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, gradients } from '../theme';
@@ -54,11 +55,19 @@ function Item({ name, focused, onPress, badge }: { name: string; focused: boolea
               justifyContent: 'center',
             }}
           >
-            <Text style={{ color: '#FFFFFF', fontFamily: fonts.extrabold, fontSize: 10 }}>{badge}</Text>
+            <Text maxFontSizeMultiplier={1} style={{ color: '#FFFFFF', fontFamily: fonts.extrabold, fontSize: 10 }}>
+              {badge > 99 ? '99+' : badge}
+            </Text>
           </View>
         )}
       </View>
-      <Text style={{ fontFamily: focused ? fonts.extrabold : fonts.bold, fontSize: 11, color: focused ? colors.text : colors.textSecondary }}>
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.75}
+        maxFontSizeMultiplier={1.15}
+        style={{ paddingHorizontal: 2, fontFamily: focused ? fonts.extrabold : fonts.bold, fontSize: 11, color: focused ? colors.text : colors.textSecondary }}
+      >
         {label}
       </Text>
     </Pressable>
