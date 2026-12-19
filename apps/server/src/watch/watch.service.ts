@@ -1,6 +1,7 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import {
+  applyControl,
   detectVideo,
   expectedPosition,
   INTRO_MS,
@@ -32,6 +33,7 @@ export function toWatchDto(s: WatchSession, now = Date.now()): WatchSessionDto {
     position: s.position,
     anchorAt: s.anchorAt.getTime(),
     serverNow: now,
+    rev: s.rev,
   };
 }
 
@@ -71,6 +73,7 @@ export class WatchService {
       playing: false,
       position: 0,
       anchorAt: new Date(),
+      rev: 0,
       createdAt: new Date(),
     };
     const [row] = await this.db
@@ -83,7 +86,10 @@ export class WatchService {
 
   async end(userId: string): Promise<void> {
     const couple = await this.couples.requireActive(userId);
-    await this.db.update(watchSessions).set({ stage: 'ended', playing: false }).where(eq(watchSessions.coupleId, couple.id));
+    await this.db
+      .update(watchSessions)
+      .set({ stage: 'ended', playing: false, rev: sql`${watchSessions.rev} + 1` })
+      .where(eq(watchSessions.coupleId, couple.id));
     this.rt.toCouple(couple.id, 'watch:state', null);
   }
 
@@ -100,27 +106,48 @@ export class WatchService {
       .update(watchSessions)
       .set(
         both
-          ? { ready: [...set], stage: 'playing', playing: true, position: 0, anchorAt: new Date(Date.now() + INTRO_MS) }
-          : { ready: [...set] },
+          ? {
+              ready: [...set],
+              stage: 'playing',
+              playing: true,
+              position: 0,
+              anchorAt: new Date(Date.now() + INTRO_MS),
+              rev: sql`${watchSessions.rev} + 1`,
+            }
+          : { ready: [...set], rev: sql`${watchSessions.rev} + 1` },
       )
-      .where(eq(watchSessions.coupleId, row.coupleId))
+      .where(and(eq(watchSessions.coupleId, row.coupleId), eq(watchSessions.id, row.id), eq(watchSessions.stage, 'lobby')))
       .returning();
+    // Пока читали, сеанс сменился или уже стартовал — отдаём то, что есть.
+    if (!next) return (await this.current(userId)) ?? toWatchDto(row);
     return this.broadcast(next);
   }
 
+  /**
+   * Пауза, play или перемотка от одного из партнёров. Состояние на сервере — главное:
+   * его получают оба (и нажавший тоже), версия rev растёт на 1.
+   */
   async control(userId: string, input: WatchControlInput): Promise<WatchSessionDto> {
     const row = await this.require(userId);
     if (row.stage !== 'playing') return toWatchDto(row);
     const now = Date.now();
     // Пока идёт интро, управление игнорируем: якорь ещё в будущем.
     if (row.anchorAt.getTime() > now) return toWatchDto(row);
-    const playing = input.action === 'play' ? true : input.action === 'pause' ? false : row.playing;
-    const [next] = await this.db
+    const next = applyControl({ playing: row.playing, position: row.position, anchorAt: row.anchorAt.getTime() }, input, now);
+    const [saved] = await this.db
       .update(watchSessions)
-      .set({ playing, position: input.position, anchorAt: new Date(now) })
-      .where(eq(watchSessions.coupleId, row.coupleId))
+      .set({
+        // Перемотка не меняет play/pause: берём текущее значение из строки, а не прочитанное выше,
+        // иначе одновременные «play» и «перемотка» от двух партнёров теряют одно из нажатий.
+        playing: input.action === 'seek' ? sql`${watchSessions.playing}` : next.playing,
+        position: next.position,
+        anchorAt: new Date(next.anchorAt),
+        rev: sql`${watchSessions.rev} + 1`,
+      })
+      .where(and(eq(watchSessions.coupleId, row.coupleId), eq(watchSessions.id, row.id), eq(watchSessions.stage, 'playing')))
       .returning();
-    return this.broadcast(next);
+    if (!saved) return this.current(userId).then((d) => d ?? toWatchDto(row));
+    return this.broadcast(saved);
   }
 
   async react(userId: string, kind: Reaction, position: number): Promise<void> {

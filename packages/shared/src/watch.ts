@@ -85,13 +85,58 @@ export interface WatchSessionDto {
   anchorAt: number;
   /** Серверное время отправки, для поправки на разницу часов. */
   serverNow: number;
+  /** Номер версии состояния: растёт с каждым изменением, старые состояния клиент отбрасывает. */
+  rev: number;
 }
 
 export const WatchControlSchema = z.object({
   action: z.enum(['play', 'pause', 'seek']),
   position: z.number().min(0).max(60 * 60 * 24),
+  /** Когда человек нажал кнопку, по серверным часам (мс). Без него — момент прихода на сервер. */
+  at: z.number().optional(),
 });
 export type WatchControlInput = z.infer<typeof WatchControlSchema>;
+
+export type WatchControlAck = { ok: true; session: WatchSessionDto | null } | { ok: false; error: string };
+
+/** Насколько в прошлое сервер принимает метку «когда нажали» от клиента, мс. */
+export const MAX_CONTROL_LAG_MS = 3000;
+
+export interface WatchAnchor {
+  playing: boolean;
+  position: number;
+  anchorAt: number;
+}
+
+/**
+ * Новое состояние после нажатия play/pause/seek. Позиция берётся от нажавшего,
+ * а якорь — момент нажатия (по серверным часам), чтобы задержка сети не сдвигала просмотр.
+ */
+export function applyControl(prev: WatchAnchor, input: WatchControlInput, serverNow: number): WatchAnchor {
+  const at = input.at === undefined ? serverNow : Math.min(serverNow, Math.max(serverNow - MAX_CONTROL_LAG_MS, input.at));
+  const playing = input.action === 'play' ? true : input.action === 'pause' ? false : prev.playing;
+  return { playing, position: input.position, anchorAt: at };
+}
+
+/** Новое состояние новее старого? Другой сеанс (id) всегда считается новым. */
+export function isNewerWatch(prev: WatchSessionDto | null | undefined, next: WatchSessionDto | null): boolean {
+  if (!next || !prev || prev.id !== next.id) return true;
+  return next.rev >= prev.rev;
+}
+
+/** Один замер часов: отправили в t0, получили ответ в t1 (часы устройства), сервер ответил server. */
+export interface ClockSample {
+  t0: number;
+  t1: number;
+  server: number;
+}
+
+/** Смещение серверных часов (server − device, мс) по замеру с наименьшей задержкой. */
+export function estimateClockOffset(samples: ClockSample[]): number | null {
+  if (!samples.length) return null;
+  const best = samples.reduce((a, b) => (b.t1 - b.t0 < a.t1 - a.t0 ? b : a));
+  return best.server - (best.t0 + best.t1) / 2;
+}
 
 export const REACTIONS = ['heart', 'laugh', 'wow', 'cry', 'fire'] as const;
 export type Reaction = (typeof REACTIONS)[number];
@@ -100,8 +145,30 @@ export type Reaction = (typeof REACTIONS)[number];
 export const INTRO_MS = 4500;
 
 /** Где сейчас должен быть плеер, по состоянию сессии и смещению часов. */
-export function expectedPosition(s: WatchSessionDto, now: number, clockOffset = 0): number {
+export function expectedPosition(s: WatchAnchor, now: number, clockOffset = 0): number {
   const serverNow = now + clockOffset;
   if (!s.playing) return s.position;
   return s.position + Math.max(0, serverNow - s.anchorAt) / 1000;
+}
+
+/**
+ * Несколько замеров часов подряд (как NTP): ping отдаёт серверное время, мс.
+ * Возвращает смещение server − device или null, если сервер не ответил.
+ */
+export async function measureClockOffset(
+  ping: () => Promise<number>,
+  now: () => number = Date.now,
+  count = 5,
+): Promise<number | null> {
+  const samples: ClockSample[] = [];
+  for (let i = 0; i < count; i++) {
+    const t0 = now();
+    try {
+      const server = await ping();
+      samples.push({ t0, t1: now(), server });
+    } catch {
+      // потерянный замер просто пропускаем
+    }
+  }
+  return estimateClockOffset(samples);
 }

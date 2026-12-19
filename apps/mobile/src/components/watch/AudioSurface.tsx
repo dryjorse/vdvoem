@@ -1,5 +1,6 @@
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle } from 'react';
+import type { PlayerState } from '@vdvoem/shared';
 import { View } from 'react-native';
 import { Text } from '../text';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming, cancelAnimation } from 'react-native-reanimated';
@@ -13,17 +14,10 @@ import type { SurfaceProps, VideoHandle } from './types';
  * Музыка вместе: аудиофайл или поток играет синхронно у обоих и не останавливается,
  * когда приложение свёрнуто или экран заблокирован. На экране блокировки — плеер с паузой.
  */
-export const AudioSurface = forwardRef<VideoHandle, SurfaceProps>(function AudioSurface(
-  { session, onProgress, onReady, onExternalControl },
-  ref,
-) {
+export const AudioSurface = forwardRef<VideoHandle, SurfaceProps>(function AudioSurface({ session, onSample }, ref) {
   const player = useAudioPlayer(session.url, { updateInterval: 500 });
   const status = useAudioPlayerStatus(player);
   const partner = usePaired()?.partner?.name;
-  /** Что мы сами последний раз велели плееру. Расхождение = команда извне. */
-  const wanted = useRef<boolean | null>(null);
-  const readyOnce = useRef(false);
-  const prevPlaying = useRef(false);
 
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' }).catch(() => undefined);
@@ -43,34 +37,32 @@ export const AudioSurface = forwardRef<VideoHandle, SurfaceProps>(function Audio
   }, [player, session.title, partner]);
 
   useImperativeHandle(ref, () => ({
-    play: () => {
-      wanted.current = true;
-      player.play();
-    },
-    pause: () => {
-      wanted.current = false;
-      player.pause();
-    },
+    play: () => player.play(),
+    pause: () => player.pause(),
     seek: (t) => {
       player.seekTo(t).catch(() => undefined);
     },
+    setRate: (r) => {
+      try {
+        player.setPlaybackRate(r);
+      } catch {}
+    },
   }));
 
+  // Пауза с экрана блокировки или из наушников видна синхронизатору как смена состояния,
+  // которую он не заказывал, — он сам отправит её партнёру.
   useEffect(() => {
-    if (status.isLoaded && !readyOnce.current) {
-      readyOnce.current = true;
-      onReady();
-    }
-    onProgress({ time: status.currentTime, duration: status.duration || null, playing: status.playing });
-    // Пауза с экрана блокировки или из наушников — сообщаем партнёру.
-    // Считаем внешней только смену состояния, которую мы не заказывали.
-    const changed = prevPlaying.current !== status.playing;
-    prevPlaying.current = status.playing;
-    if (changed && wanted.current !== null && !status.isBuffering && status.playing !== wanted.current) {
-      wanted.current = status.playing;
-      onExternalControl?.(status.playing ? 'play' : 'pause', status.currentTime);
-    }
-  }, [status, onProgress, onReady, onExternalControl]);
+    const state: PlayerState = !status.isLoaded
+      ? 'idle'
+      : status.isBuffering
+        ? 'buffering'
+        : status.playing
+          ? 'playing'
+          : status.didJustFinish || (status.duration > 0 && status.currentTime >= status.duration - 0.25)
+            ? 'ended'
+            : 'paused';
+    onSample({ time: status.currentTime, duration: status.duration || null, state });
+  }, [status, onSample]);
 
   // Пластинка крутится, пока играет музыка.
   const spin = useSharedValue(0);

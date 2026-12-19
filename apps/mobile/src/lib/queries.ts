@@ -5,6 +5,7 @@ import { upsertMessage, type LocalMessage } from './messagesCache';
 import { keys, queryClient } from './queryClient';
 import { getSocket } from './realtime';
 import { useClock } from './watchBus';
+import { newestWatch } from './watchState';
 import { useSession } from './session';
 
 export function useCouple() {
@@ -89,7 +90,7 @@ export function useWatch() {
     queryFn: async () => {
       const w = await api.watch();
       if (w) useClock.getState().sync(w.serverNow);
-      return w;
+      return newestWatch(w);
     },
     enabled: !!paired,
   });

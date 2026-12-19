@@ -88,7 +88,8 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
       const parsed = SendMessageSchema.safeParse(raw);
       if (!parsed.success) return ack?.({ ok: false, error: 'Некорректное сообщение' });
       try {
-        ack?.({ ok: true, message: await this.chat.send(userId, parsed.data) });
+        const message = await this.chat.send(userId, parsed.data);
+        ack?.({ ok: true, message });
       } catch (e) {
         this.log.warn(`chat:send failed: ${(e as Error).message}`);
         ack?.({ ok: false, error: (e as Error).message });
@@ -105,9 +106,21 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
       this.watch.setReady(userId, !!ready).catch(() => undefined);
     });
 
-    socket.on('watch:control', (raw) => {
+    socket.on('watch:control', async (raw, ack) => {
       const parsed = WatchControlSchema.safeParse(raw);
-      if (parsed.success) this.watch.control(userId, parsed.data).catch(() => undefined);
+      if (!parsed.success) return ack?.({ ok: false, error: 'Некорректная команда' });
+      try {
+        // Не внутри ack?.(): без ack аргументы optional call не вычисляются и команда бы потерялась.
+        const session = await this.watch.control(userId, parsed.data);
+        ack?.({ ok: true, session });
+      } catch (e) {
+        ack?.({ ok: false, error: (e as Error).message });
+      }
+    });
+
+    // Клиент меряет разницу часов с сервером, чтобы оба видели одну и ту же позицию.
+    socket.on('clock:ping', (ack) => {
+      if (typeof ack === 'function') ack(Date.now());
     });
 
     socket.on('watch:react', (p) => {
@@ -118,7 +131,8 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     socket.on('game:move', async (p, ack) => {
       if (!p || typeof p.id !== 'string') return ack?.({ ok: false, error: 'Некорректный ход' });
       try {
-        ack?.({ ok: true, game: await this.games.move(userId, p.id, p.move) });
+        const game = await this.games.move(userId, p.id, p.move);
+        ack?.({ ok: true, game });
       } catch (e) {
         ack?.({ ok: false, error: (e as Error).message });
       }
