@@ -114,7 +114,8 @@
             }
           ]
         }
-      ]
+      ],
+      "./plugins/with-windows-native-paths"
     ],
     "experiments": {
       "typedRoutes": true,
