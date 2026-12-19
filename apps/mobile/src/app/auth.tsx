@@ -7,6 +7,7 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { LoginSchema, RegisterSchema } from '@vdvoem/shared';
 import { BackButton } from '../components/BackButton';
 import { Segmented } from '../components/Segmented';
+import { SocialSignIn } from '../components/SocialSignIn';
 import { Body, Button, Input, Label, Screen, Title } from '../components/ui';
 import { api } from '../lib/api';
 import { queryClient } from '../lib/queryClient';
@@ -86,7 +87,10 @@ export default function Auth() {
             }}
           />
         </Animated.View>
-        <Animated.View entering={FadeInDown.delay(160).duration(550)} style={{ gap: 16, marginTop: 22 }}>
+        <Animated.View entering={FadeInDown.delay(120).duration(550)} style={{ marginTop: 22 }}>
+          <SocialSignIn onError={setError} disabled={busy} />
+        </Animated.View>
+        <Animated.View entering={FadeInDown.delay(160).duration(550)} style={{ gap: 16, marginTop: 18 }}>
           {mode === 'register' && (
             <Animated.View entering={FadeIn}>
               <Input

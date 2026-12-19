@@ -14,6 +14,18 @@ export const LoginSchema = z.object({
 });
 export type LoginInput = z.infer<typeof LoginSchema>;
 
+export const OAUTH_PROVIDERS = ['google', 'apple'] as const;
+export type OAuthProvider = (typeof OAUTH_PROVIDERS)[number];
+
+/** Вход через Google или Apple: приложение присылает id-токен провайдера, сервер его проверяет. */
+export const OAuthLoginSchema = z.object({
+  provider: z.enum(OAUTH_PROVIDERS),
+  idToken: z.string().min(20).max(8192),
+  /** Apple отдаёт имя только приложению и только при первом входе, поэтому оно приходит отдельно. */
+  name: z.string().trim().max(40).optional(),
+});
+export type OAuthLoginInput = z.infer<typeof OAuthLoginSchema>;
+
 export const INVITE_CODE_LENGTH = 6;
 /** Без похожих символов (0/O, 1/I/L). */
 export const INVITE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';

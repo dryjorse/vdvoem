@@ -31,6 +31,12 @@ services:
         sync: false
       - key: GITHUB_TOKEN
         sync: false
+      # Вход через Google: OAuth client ID через запятую (достаточно Web client ID). Пусто = Google выключен.
+      - key: GOOGLE_CLIENT_IDS
+        sync: false
+      # Вход через Apple: bundle ID приложения (по умолчанию app.vdvoem), ключи Apple не нужны.
+      - key: APPLE_CLIENT_IDS
+        sync: false
   - type: keyvalue
     name: vdvoem-redis
     plan: free
