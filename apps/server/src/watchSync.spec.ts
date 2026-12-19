@@ -85,6 +85,28 @@ describe('WatchSync: воспроизведение', () => {
     expect(w.player.state).toBe('playing');
   });
 
+  it('YouTube с порогом 1 с: учится перематывать с запасом и сходится', () => {
+    const w = world({ rates: false, seekBufferMs: 1200, startBufferMs: 300 }, { hardDrift: 1.0 });
+    w.sync.setSession(session());
+    w.run(5000);
+    w.sync.setSession(session({ rev: 2, position: 100, anchorAt: T0 + 5000 }));
+    w.run(60_000);
+    expect(w.player.count('seek')).toBeLessThanOrEqual(3);
+    expect(Math.abs(w.player.t - w.sync.wantTime())).toBeLessThan(0.6);
+  });
+
+  it('YouTube: отставание меньше порога, но долгое — одна перемотка с запасом', () => {
+    const w = world({ rates: false, seekBufferMs: 800, startBufferMs: 0 }, { hardDrift: 1.0 });
+    w.sync.setSession(session());
+    w.run(3000);
+    w.player.t -= 0.5; // отстали ещё на полсекунды (например, после подгрузки)
+    w.run(5000);
+    expect(w.player.count('seek')).toBe(0); // сразу не дёргаем
+    w.run(30_000);
+    expect(w.player.count('seek')).toBeLessThanOrEqual(2);
+    expect(Math.abs(w.player.t - w.sync.wantTime())).toBeLessThan(0.5);
+  });
+
   it('небольшой дрейф правит скоростью, а не перемоткой', () => {
     const w = world({ skew: 1.01, startBufferMs: 0 });
     w.sync.setSession(session());

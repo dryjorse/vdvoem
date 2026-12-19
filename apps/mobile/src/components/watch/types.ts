@@ -1,19 +1,13 @@
-import type { WatchSessionDto } from '@vdvoem/shared';
+import type { PlayerSample, SyncPlayer, WatchSessionDto } from '@vdvoem/shared';
 
 /** Единый интерфейс плеера: синхронизатору всё равно, YouTube это или файл. */
-export interface VideoHandle {
-  play(): void;
-  pause(): void;
-  seek(seconds: number): void;
+export interface VideoHandle extends SyncPlayer {
   /** Нативная «картинка в картинке» (только для видеофайлов на iOS). */
   pip?(): void;
 }
 
 export interface SurfaceProps {
   session: WatchSessionDto;
-  /** Плеер сообщает свою позицию примерно раз в полсекунды. */
-  onProgress: (p: { time: number; duration: number | null; playing: boolean }) => void;
-  onReady: () => void;
-  /** Пауза/плей пришли не из приложения (экран блокировки, наушники): сообщить партнёру. */
-  onExternalControl?: (action: 'play' | 'pause', position: number) => void;
+  /** Плеер сообщает о себе раз в ~0,5 с и сразу при смене состояния (играет, пауза, подгрузка). */
+  onSample: (s: PlayerSample) => void;
 }

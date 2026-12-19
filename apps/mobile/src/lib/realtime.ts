@@ -13,7 +13,8 @@ import { keys, queryClient } from './queryClient';
 import { useSession } from './session';
 import { useJustConnected } from './justConnected';
 import { upsertMessage } from './messagesCache';
-import { emitReaction, useClock } from './watchBus';
+import { emitReaction } from './watchBus';
+import { applyWatchState, syncClock } from './watchState';
 import { applyCall, refreshCall } from './calls';
 import { emitInk, removeGame, setHearts, upsertGame } from './games';
 
@@ -59,6 +60,7 @@ export function useRealtime() {
       queryClient.invalidateQueries({ queryKey: keys.watch });
       queryClient.invalidateQueries({ queryKey: keys.games });
       refreshCall();
+      syncClock();
     });
     s.on('disconnect', () => useLive.setState({ connected: false }));
     // Сервер сам добавит сокет в комнату пары.
@@ -91,10 +93,7 @@ export function useRealtime() {
         },
       );
     });
-    s.on('watch:state', (w) => {
-      if (w) useClock.getState().sync(w.serverNow);
-      queryClient.setQueryData(keys.watch, w);
-    });
+    s.on('watch:state', applyWatchState);
     s.on('watch:reaction', (r) => emitReaction(r));
     s.on('call:state', applyCall);
     s.on('game:state', upsertGame);

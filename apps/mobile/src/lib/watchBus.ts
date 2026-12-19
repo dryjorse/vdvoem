@@ -1,10 +1,23 @@
 import { create } from 'zustand';
 import type { Reaction } from '@vdvoem/shared';
 
-/** Смещение серверных часов относительно часов устройства, мс. */
-export const useClock = create<{ offset: number; sync: (serverNow: number) => void }>((set) => ({
+interface ClockState {
+  /** Смещение серверных часов относительно часов устройства (server − device), мс. */
+  offset: number;
+  /** Смещение измерено замером туда-обратно (точно), а не по времени в ответе сервера. */
+  measured: boolean;
+  /** Грубая оценка по serverNow из ответа: пока нет точного замера. */
+  sync: (serverNow: number) => void;
+  setMeasured: (offset: number) => void;
+}
+
+export const useClock = create<ClockState>((set, get) => ({
   offset: 0,
-  sync: (serverNow) => set({ offset: serverNow - Date.now() }),
+  measured: false,
+  sync: (serverNow) => {
+    if (!get().measured) set({ offset: serverNow - Date.now() });
+  },
+  setMeasured: (offset) => set({ offset, measured: true }),
 }));
 
 export type ReactionEvent = { userId: string; kind: Reaction; position: number };

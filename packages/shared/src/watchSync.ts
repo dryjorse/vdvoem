@@ -35,6 +35,12 @@ export interface SyncConfig {
   softDrift: number;
   /** Насколько меняем скорость при мягкой подгонке: 0.05 → 0.95…1.05. */
   softRate: number;
+  /**
+   * Плеер без смены скорости (YouTube): если расхождение больше lazyDrift держится lazyAfterMs,
+   * один раз перематываем с выученным запасом на подгрузку. Иначе так бы и смотрели с отставанием.
+   */
+  lazyDrift: number;
+  lazyAfterMs: number;
   /** После перемотки столько не трогаем позицию: плеер подгружает видео, мс. */
   seekGraceMs: number;
   /** Повторяем play/pause не чаще, чем раз в столько, мс. */
@@ -50,9 +56,11 @@ export interface SyncConfig {
 
 export const DEFAULT_SYNC_CONFIG: SyncConfig = {
   hardDrift: 1.5,
-  pausedDrift: 0.5,
+  pausedDrift: 0.25,
   softDrift: 0.3,
   softRate: 0.05,
+  lazyDrift: 0.5,
+  lazyAfterMs: 8000,
   seekGraceMs: 2500,
   commandRetryMs: 1500,
   pendingTimeoutMs: 4000,
@@ -108,6 +116,8 @@ export class WatchSync {
   /** Сколько секунд плеер в среднем теряет на перемотке при воспроизведении. Перематываем с запасом. */
   private seekLead = 0;
   private measureLead = false;
+  /** С какого момента расхождение непрерывно больше lazyDrift. */
+  private driftSince: number | null = null;
 
   constructor(
     private readonly player: SyncPlayer,
@@ -269,8 +279,15 @@ export class WatchSync {
       if (this.rate !== 1 && this.player.setRate) acts.push(this.setRate(1));
       return acts;
     }
-    if (st !== 'playing' || settling) return acts;
-    if (Math.abs(diff) > cfg.hardDrift) {
+    if (st !== 'playing' || settling) {
+      this.driftSince = null;
+      return acts;
+    }
+    if (Math.abs(diff) > cfg.lazyDrift) this.driftSince ??= now;
+    else this.driftSince = null;
+    const lazy = !this.player.setRate && this.driftSince !== null && now - this.driftSince > cfg.lazyAfterMs;
+    if (Math.abs(diff) > cfg.hardDrift || lazy) {
+      this.driftSince = null;
       const to = dur ? Math.min(want + this.seekLead, dur) : want + this.seekLead;
       this.doSeek(to, now);
       this.measureLead = true;

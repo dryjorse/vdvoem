@@ -1,12 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Platform, Pressable, View } from 'react-native';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Text, TextInput } from '../components/text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Rect } from 'react-native-svg';
-import { expectedPosition, REACTIONS, type WatchControlInput } from '@vdvoem/shared';
+import { REACTIONS, type WatchControlInput } from '@vdvoem/shared';
 import { IconBack, IconSend } from '../components/icons';
 import { Curtain } from '../components/watch/Curtain';
 import { REACTION_EMOJI, ReactionLayer } from '../components/watch/Reactions';
@@ -20,10 +20,10 @@ import { getSocket, useLive } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { pip } from '../lib/pip';
 import { useClock } from '../lib/watchBus';
+import { useWatchProgress, useWatchSync } from '../lib/useWatchSync';
 import { colors, fonts } from '../theme';
 
 const DARK = '#1C0E20';
-const DRIFT_SEC = 1.5;
 
 function fmt(t: number) {
   const s = Math.max(0, Math.floor(t));
@@ -35,14 +35,10 @@ function fmt(t: number) {
 
 export default function Player() {
   const { data: session } = useWatch();
-  const offset = useClock((s) => s.offset);
-  const me = useSession((s) => s.me);
   const couple = usePaired();
   const online = useLive((s) => s.partnerOnline);
   const handle = useRef<VideoHandle>(null);
-  const local = useRef({ time: 0, duration: null as number | null, playing: false });
-  const [progress, setProgress] = useState({ time: 0, duration: null as number | null, playing: false });
-  const introLeft = session ? session.anchorAt - (Date.now() + offset) : 0;
+  const introLeft = session ? session.anchorAt - (Date.now() + useClock.getState().offset) : 0;
   const [introDone, setIntroDone] = useState(introLeft <= 0);
   // Старт фильма привязан к серверному времени, а не к концу анимации шторки.
   useEffect(() => {
@@ -65,44 +61,14 @@ export default function Player() {
       pip.setAuto(false);
     };
   }, [isAudio]);
-  const [barW, setBarW] = useState(0);
 
   // Сеанс завершён (нами или партнёром): закрываем плеер.
   useEffect(() => {
     if (session === null || session?.stage === 'ended') router.back();
   }, [session]);
 
-  // Синхронизация: раз в 700 мс сверяем плеер с «якорем» сервера.
-  useEffect(() => {
-    if (!session || !introDone) return;
-    const tick = () => {
-      const want = expectedPosition(session, Date.now(), useClock.getState().offset);
-      const l = local.current;
-      if (session.playing && !l.playing) handle.current?.play();
-      if (!session.playing && l.playing) handle.current?.pause();
-      if (full && Math.abs(l.time - want) > (session.playing ? DRIFT_SEC : 0.3)) handle.current?.seek(want);
-    };
-    tick();
-    const id = setInterval(tick, 700);
-    return () => clearInterval(id);
-  }, [session, introDone, full]);
-
-  const onProgress = useCallback((p: { time: number; duration: number | null; playing: boolean }) => {
-    local.current = p;
-    setProgress(p);
-  }, []);
-  const onReady = useCallback(() => {}, []);
-  const onExternalControl = useCallback((action: 'play' | 'pause', position: number) => {
-    getSocket()?.emit('watch:control', { action, position });
-  }, []);
-
-  function control(input: WatchControlInput) {
-    if (input.action === 'play') handle.current?.play();
-    if (input.action === 'pause') handle.current?.pause();
-    handle.current?.seek(input.position);
-    getSocket()?.emit('watch:control', input);
-  }
-
+  // Вся синхронизация — в WatchSync: серверное состояние, пороги, без эха и петель play/pause.
+  const { onSample, control } = useWatchSync(session, handle);
   const end = useMutation({
     mutationFn: api.endWatch,
     onSuccess: () => queryClient.setQueryData(keys.watch, null),
@@ -110,14 +76,10 @@ export default function Player() {
 
   if (!session) return <View style={{ flex: 1, backgroundColor: DARK }} />;
 
-  const surface = (
-    <VideoSurface ref={handle} session={session} onProgress={onProgress} onReady={onReady} onExternalControl={onExternalControl} />
-  );
+  // Сервисы без управления (Vimeo, Rutube…) запускаем ровно в момент старта, чтобы у обоих видео пошло одновременно.
+  const surface = full || introDone ? <VideoSurface ref={handle} session={session} onSample={onSample} /> : <View style={{ flex: 1, backgroundColor: '#000' }} />;
   // В окне «картинка в картинке» показываем только видео.
   if (inPip) return <View style={{ flex: 1, backgroundColor: '#000' }}>{surface}</View>;
-
-  const dur = progress.duration ?? 0;
-  const pct = dur > 0 ? Math.min(1, progress.time / dur) : 0;
 
   return (
     <View style={{ flex: 1, backgroundColor: DARK }}>
@@ -154,45 +116,20 @@ export default function Player() {
 
         <View style={{ width: '100%', aspectRatio: isAudio ? 16 / 10 : 16 / 9, backgroundColor: '#000' }}>
           {surface}
+          {/* Касание по видео YouTube ставило паузу только у себя. Теперь это общая пауза/play. */}
+          {full && !isAudio && session.provider !== 'file' && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Пауза или продолжить"
+              onPress={() => control(useWatchProgress.getState().playing ? 'pause' : 'play')}
+              style={StyleSheet.absoluteFill}
+            />
+          )}
           <ReactionLayer />
         </View>
 
         {full ? (
-          <View style={{ paddingHorizontal: 16, paddingTop: 12, gap: 10 }}>
-            <Pressable
-              accessibilityRole="adjustable"
-              accessibilityLabel="Позиция просмотра"
-              onPress={(e) => {
-                if (dur && barW) control({ action: 'seek', position: (e.nativeEvent.locationX / barW) * dur });
-              }}
-              onLayout={(e) => setBarW(e.nativeEvent.layout.width)}
-              style={{ height: 18, justifyContent: 'center' }}
-            >
-              <View style={{ height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}>
-                <View style={{ width: `${pct * 100}%`, height: '100%', backgroundColor: colors.accent }} />
-              </View>
-            </Pressable>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: 'rgba(255,255,255,0.7)', width: 64 }}>{fmt(progress.time)}</Text>
-              <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
-                <Tap accessibilityRole="button" accessibilityLabel="Назад на 10 секунд" onPress={() => control({ action: 'seek', position: Math.max(0, progress.time - 10) })} style={ctl}>
-                  <Text style={ctlText}>−10</Text>
-                </Tap>
-                <Tap
-                  accessibilityRole="button"
-                  accessibilityLabel={session.playing ? 'Пауза' : 'Играть'}
-                  onPress={() => control({ action: session.playing ? 'pause' : 'play', position: progress.time })}
-                  style={[ctl, { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.accent }]}
-                >
-                  <Text style={[ctlText, { fontSize: 20 }]}>{session.playing ? '❚❚' : '▶'}</Text>
-                </Tap>
-                <Tap accessibilityRole="button" accessibilityLabel="Вперёд на 10 секунд" onPress={() => control({ action: 'seek', position: progress.time + 10 })} style={ctl}>
-                  <Text style={ctlText}>+10</Text>
-                </Tap>
-              </View>
-              <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: 'rgba(255,255,255,0.7)', width: 64, textAlign: 'right' }}>{dur ? fmt(dur) : '--:--'}</Text>
-            </View>
-          </View>
+          <Controls control={control} />
         ) : (
           <Text style={{ marginHorizontal: 16, marginTop: 12, fontFamily: fonts.semibold, fontSize: 13, color: 'rgba(255,255,255,0.7)' }}>
             Этот сервис не даёт управлять плеером: вы стартовали вместе, дальше пауза у каждого своя.
@@ -205,7 +142,7 @@ export default function Player() {
               key={k}
               accessibilityRole="button"
               accessibilityLabel={`Реакция ${k}`}
-              onPress={() => getSocket()?.emit('watch:react', { kind: k, position: progress.time })}
+              onPress={() => getSocket()?.emit('watch:react', { kind: k, position: useWatchProgress.getState().time })}
               style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' }}
             >
               <Text style={{ fontSize: 24 }}>{REACTION_EMOJI[k]}</Text>
@@ -213,18 +150,65 @@ export default function Player() {
           ))}
         </View>
 
-        <MiniChat myId={me?.id} placeholder={isAudio ? 'Комментарий к треку' : 'Комментарий к фильму'} />
+        <MiniChat placeholder={isAudio ? 'Комментарий к треку' : 'Комментарий к фильму'} />
       </SafeAreaView>
       {!introDone && introLeft > 0 && <Curtain durationMs={introLeft} onDone={() => {}} />}
     </View>
   );
 }
 
+/** Полоса прогресса и кнопки. Перерисовываются сами по себе, а не весь экран с чатом. */
+const Controls = memo(function Controls({ control }: { control: (a: WatchControlInput['action'], position?: number) => void }) {
+  const { time, duration, playing } = useWatchProgress();
+  const [barW, setBarW] = useState(0);
+  const dur = duration ?? 0;
+  const pct = dur > 0 ? Math.min(1, time / dur) : 0;
+  const now = () => useWatchProgress.getState().time;
+  return (
+    <View style={{ paddingHorizontal: 16, paddingTop: 12, gap: 10 }}>
+      <Pressable
+        accessibilityRole="adjustable"
+        accessibilityLabel="Позиция просмотра"
+        onPress={(e) => {
+          if (dur && barW) control('seek', (e.nativeEvent.locationX / barW) * dur);
+        }}
+        onLayout={(e) => setBarW(e.nativeEvent.layout.width)}
+        style={{ height: 18, justifyContent: 'center' }}
+      >
+        <View style={{ height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}>
+          <View style={{ width: `${pct * 100}%`, height: '100%', backgroundColor: colors.accent }} />
+        </View>
+      </Pressable>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: 'rgba(255,255,255,0.7)', width: 64 }}>{fmt(time)}</Text>
+        <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
+          <Tap accessibilityRole="button" accessibilityLabel="Назад на 10 секунд" onPress={() => control('seek', Math.max(0, now() - 10))} style={ctl}>
+            <Text style={ctlText}>−10</Text>
+          </Tap>
+          <Tap
+            accessibilityRole="button"
+            accessibilityLabel={playing ? 'Пауза' : 'Играть'}
+            onPress={() => control(useWatchProgress.getState().playing ? 'pause' : 'play')}
+            style={[ctl, { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.accent }]}
+          >
+            <Text style={[ctlText, { fontSize: 20 }]}>{playing ? '❚❚' : '▶'}</Text>
+          </Tap>
+          <Tap accessibilityRole="button" accessibilityLabel="Вперёд на 10 секунд" onPress={() => control('seek', now() + 10)} style={ctl}>
+            <Text style={ctlText}>+10</Text>
+          </Tap>
+        </View>
+        <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: 'rgba(255,255,255,0.7)', width: 64, textAlign: 'right' }}>{dur ? fmt(dur) : '--:--'}</Text>
+      </View>
+    </View>
+  );
+});
+
 const ctl = { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center' as const, justifyContent: 'center' as const };
 const ctlText = { fontFamily: fonts.extrabold, fontSize: 15, color: '#FFFFFF' };
 
 /** Переписка прямо под фильмом. */
-function MiniChat({ myId, placeholder }: { myId?: string; placeholder: string }) {
+const MiniChat = memo(function MiniChat({ placeholder }: { placeholder: string }) {
+  const myId = useSession((s) => s.me?.id);
   const q = useMessages();
   const send = useSendMessage();
   const [text, setText] = useState('');
@@ -273,4 +257,4 @@ function MiniChat({ myId, placeholder }: { myId?: string; placeholder: string })
       </View>
     </KeyboardAvoidingView>
   );
-}
+});
