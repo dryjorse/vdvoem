@@ -19,6 +19,19 @@ export const config = {
     apiKey: process.env.LIVEKIT_API_KEY || null,
     apiSecret: process.env.LIVEKIT_API_SECRET || null,
   },
+  /**
+   * Вход через Google и Apple. Сервер принимает id-токен провайдера и сверяет
+   * его поле aud с этими значениями.
+   */
+  oauth: {
+    /**
+     * OAuth client ID из Google Cloud Console через запятую (Web, Android, iOS).
+     * Приложение просит токен для Web client ID, поэтому достаточно его. Пусто = Google выключен.
+     */
+    googleClientIds: list(process.env.GOOGLE_CLIENT_IDS, ''),
+    /** Bundle ID приложения (и Services ID, если будет вход на сайте). Ключи Apple серверу не нужны. */
+    appleClientIds: list(process.env.APPLE_CLIENT_IDS, process.env.IOS_BUNDLE_ID || 'app.vdvoem'),
+  },
   publicAppUrl: process.env.PUBLIC_APP_URL ?? 'https://vdvoem.app',
   /**
    * Ссылки-приглашения /j/<код>: страница для тех, у кого нет приложения,

@@ -9,6 +9,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
@@ -16,11 +17,32 @@ import {
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
   email: varchar('email', { length: 254 }).notNull().unique(),
-  passwordHash: text('password_hash').notNull(),
+  /** Нет у тех, кто зарегистрировался через Google или Apple и не задавал пароль. */
+  passwordHash: text('password_hash'),
   name: varchar('name', { length: 40 }).notNull(),
   pushToken: text('push_token'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Вход через внешних провайдеров: связь «провайдер + его id пользователя» с нашим пользователем.
+ * Один пользователь может войти и по паролю, и через Google, и через Apple.
+ */
+export const authIdentities = pgTable(
+  'auth_identities',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    provider: varchar('provider', { length: 16 }).notNull(),
+    /** Неизменный id пользователя у провайдера (claim sub). */
+    subject: varchar('subject', { length: 255 }).notNull(),
+    email: varchar('email', { length: 254 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('auth_identities_provider_subject_idx').on(t.provider, t.subject), index('auth_identities_user_idx').on(t.userId)],
+);
 
 /**
  * Пара. Создаётся, когда первый человек открывает экран приглашения (userA),
@@ -72,6 +94,7 @@ export const messages = pgTable(
 );
 
 export type User = typeof users.$inferSelect;
+export type AuthIdentity = typeof authIdentities.$inferSelect;
 export type Couple = typeof couples.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type Status = typeof statuses.$inferSelect;

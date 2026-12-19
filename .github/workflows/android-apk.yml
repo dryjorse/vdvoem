@@ -24,6 +24,8 @@ jobs:
       EXPO_PUBLIC_API_URL: ${{ inputs.api_url || vars.API_URL || 'https://vdvoem-api.onrender.com' }}
       # Хост ссылок-приглашений (App Links). Пусто = тот же сервер, что API.
       EXPO_PUBLIC_INVITE_URL: ${{ vars.INVITE_URL }}
+      # Вход через Google: Web client ID из Google Cloud Console. Пусто = кнопки Google нет.
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
       EXPO_NO_TELEMETRY: 1
     steps:
       - uses: actions/checkout@v4
@@ -58,6 +60,8 @@ jobs:
           echo "file=vdvoem-${{ github.run_number }}.apk" >> "$GITHUB_OUTPUT"
           # Отпечаток подписи для /.well-known/assetlinks.json (ANDROID_CERT_SHA256 на сервере).
           echo "sha256=$(keytool -printcert -jarfile vdvoem-${{ github.run_number }}.apk | grep -m1 'SHA256:' | sed 's/.*SHA256: //')" >> "$GITHUB_OUTPUT"
+          # SHA-1 нужен для Android client ID в Google Cloud Console (вход через Google).
+          echo "sha1=$(keytool -printcert -jarfile vdvoem-${{ github.run_number }}.apk | grep -m1 'SHA1:' | sed 's/.*SHA1: //')" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -75,6 +79,7 @@ jobs:
             APK для Android. Сервер: ${{ env.EXPO_PUBLIC_API_URL }}
             Скачайте файл ниже на телефон и откройте его (разрешите установку из неизвестных источников).
             Отпечаток подписи (App Links): ${{ steps.name.outputs.sha256 }}
+            SHA-1 (Android client ID для входа через Google): ${{ steps.name.outputs.sha1 }}
           files: ${{ steps.name.outputs.file }}
 
   server-image:

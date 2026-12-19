@@ -7,6 +7,7 @@ import type {
   GamesOverview,
   CoupleDto,
   LoginInput,
+  OAuthLoginInput,
   MessageDto,
   MessagesPage,
   RegisterInput,
@@ -56,6 +57,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const api = {
   register: (b: RegisterInput) => request<AuthResponse>('POST', '/auth/register', b),
   login: (b: LoginInput) => request<AuthResponse>('POST', '/auth/login', b),
+  oauth: (b: OAuthLoginInput) => request<AuthResponse>('POST', '/auth/oauth', b),
   couple: () => request<CoupleDto | null>('GET', '/couple'),
   invite: () => request<CoupleDto>('POST', '/couple/invite'),
   join: (code: string) => request<CoupleDto>('POST', '/couple/join', { code }),
