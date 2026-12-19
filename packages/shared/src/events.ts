@@ -1,7 +1,7 @@
 import type { CoupleDto, MessageDto, StatusDto } from './types.js';
 import type { SendMessageInput } from './schemas.js';
 import type { CallDto } from './calls.js';
-import type { Reaction, WatchControlInput, WatchSessionDto } from './watch.js';
+import type { Reaction, WatchControlAck, WatchControlInput, WatchSessionDto } from './watch.js';
 import type { AnyGameDto, Stroke } from './games/index.js';
 
 export type GameAck = { ok: true; game: AnyGameDto } | { ok: false; error: string };
@@ -37,7 +37,9 @@ export interface ClientToServerEvents {
   'chat:typing': (typing: boolean) => void;
   'chat:read': (upTo: string) => void;
   'watch:ready': (ready: boolean) => void;
-  'watch:control': (input: WatchControlInput) => void;
+  'watch:control': (input: WatchControlInput, ack?: (res: WatchControlAck) => void) => void;
+  /** Замер часов: сервер отвечает своим временем, мс. */
+  'clock:ping': (ack: (serverNow: number) => void) => void;
   'watch:react': (payload: { kind: Reaction; position: number }) => void;
   'game:move': (payload: { id: string; move: unknown }, ack: (res: GameAck) => void) => void;
   'game:ink': (payload: { id: string; s: Stroke }) => void;

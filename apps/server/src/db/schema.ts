@@ -118,6 +118,8 @@ export const watchSessions = pgTable('watch_sessions', {
   playing: boolean('playing').notNull().default(false),
   position: doublePrecision('position').notNull().default(0),
   anchorAt: timestamp('anchor_at', { withTimezone: true }).notNull().defaultNow(),
+  /** Версия состояния: +1 при каждом изменении. Клиенты отбрасывают устаревшие. */
+  rev: integer('rev').notNull().default(0),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
