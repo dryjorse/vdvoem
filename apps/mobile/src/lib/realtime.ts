@@ -12,7 +12,7 @@ import { API_URL } from './config';
 import { keys, queryClient } from './queryClient';
 import { useSession } from './session';
 import { useJustConnected } from './justConnected';
-import { upsertMessage } from './messagesCache';
+import { applyRead, bumpUnread, hasMessage, refreshUnread, upsertMessage } from './messagesCache';
 import { emitReaction } from './watchBus';
 import { applyWatchState, syncClock } from './watchState';
 import { applyCall, refreshCall } from './calls';
@@ -56,6 +56,7 @@ export function useRealtime() {
       useLive.setState({ connected: true });
       // После переподключения подтягиваем то, что могли пропустить.
       queryClient.invalidateQueries({ queryKey: keys.messages });
+      queryClient.invalidateQueries({ queryKey: keys.unread });
       queryClient.invalidateQueries({ queryKey: keys.statuses });
       queryClient.invalidateQueries({ queryKey: keys.watch });
       queryClient.invalidateQueries({ queryKey: keys.games });
@@ -71,8 +72,10 @@ export function useRealtime() {
     s.on('couple:updated', (c) => queryClient.setQueryData(keys.couple, c));
     s.on('status:updated', upsertStatus);
     s.on('chat:message', (m: MessageDto) => {
+      const incoming = m.senderId !== myId;
+      if (incoming && !m.readAt && !hasMessage(m)) bumpUnread(1);
       upsertMessage(m);
-      if (m.senderId !== myId) useLive.setState({ partnerTyping: false });
+      if (incoming) useLive.setState({ partnerTyping: false });
     });
     s.on('chat:typing', ({ typing }) => {
       clearTimeout(typingTimer);
@@ -80,18 +83,9 @@ export function useRealtime() {
       if (typing) typingTimer = setTimeout(() => useLive.setState({ partnerTyping: false }), 6000);
     });
     s.on('chat:read', ({ userId, upTo }) => {
-      if (userId === myId) return;
-      queryClient.setQueryData(keys.messages, (data: any) =>
-        data && {
-          ...data,
-          pages: data.pages.map((p: any) => ({
-            ...p,
-            items: p.items.map((m: MessageDto) =>
-              m.senderId === myId && !m.readAt && m.createdAt <= upTo ? { ...m, readAt: upTo } : m,
-            ),
-          })),
-        },
-      );
+      applyRead(userId, upTo);
+      // Я прочитал (на этом или другом устройстве): сервер пересчитает остаток.
+      if (userId === myId) void refreshUnread();
     });
     s.on('watch:state', applyWatchState);
     s.on('watch:reaction', (r) => emitReaction(r));

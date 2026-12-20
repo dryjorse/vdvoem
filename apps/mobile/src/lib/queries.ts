@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import type { CoupleDto, SetStatusInput, StatusDto } from '@vdvoem/shared';
 import { api } from './api';
-import { upsertMessage, type LocalMessage } from './messagesCache';
+import { applyRead, clearUnread, refreshUnread, upsertMessage, type LocalMessage } from './messagesCache';
 import { keys, queryClient } from './queryClient';
 import { getSocket } from './realtime';
 import { useClock } from './watchBus';
@@ -81,6 +81,18 @@ export function useSendMessage() {
       upsertMessage({ ...draft, pending: false, failed: true });
     }
   };
+}
+
+/**
+ * Отметить прочитанным всё до сообщения партнёра m включительно.
+ * Счётчик гаснет сразу; сервер подтвердит событием chat:read (и пересчитает остаток).
+ */
+export function markReadUpTo(myId: string, m: { id: string; createdAt: string }) {
+  applyRead(myId, m.createdAt);
+  clearUnread();
+  const s = getSocket();
+  if (s?.connected) s.emit('chat:read', m.id);
+  else api.markRead(m.id).then(() => refreshUnread(), () => refreshUnread());
 }
 
 export function useWatch() {
