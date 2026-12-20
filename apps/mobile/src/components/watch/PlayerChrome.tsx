@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Platform, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -111,6 +111,8 @@ export function GlassButton({
 function useScreenReader() {
   const [on, setOn] = useState(false);
   useEffect(() => {
+    // В браузере react-native-web всегда отвечает «диктор включён» — там не спрашиваем.
+    if (Platform.OS === 'web') return;
     AccessibilityInfo.isScreenReaderEnabled().then(setOn).catch(() => undefined);
     const sub = AccessibilityInfo.addEventListener('screenReaderChanged', setOn);
     return () => sub.remove();

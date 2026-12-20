@@ -1,7 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import * as NavigationBar from 'expo-navigation-bar';
-import * as ScreenOrientation from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Platform, Pressable, View } from 'react-native';
@@ -35,14 +33,30 @@ import { fonts } from '../theme';
 
 const DARK = '#1C0E20';
 
-const lock = (o: ScreenOrientation.OrientationLock) => {
-  ScreenOrientation.lockAsync(o).catch(() => undefined);
+/**
+ * Поворот экрана и нижняя панель — нативные модули, добавленные в этой версии.
+ * Подключаем лениво: на старой сборке без них плеер работает, просто без полного экрана.
+ */
+function native<T>(load: () => T): T | null {
+  try {
+    return load();
+  } catch {
+    return null;
+  }
+}
+const Orientation = native(() => require('expo-screen-orientation') as typeof import('expo-screen-orientation'));
+const NavigationBar = Platform.OS === 'android' ? native(() => require('expo-navigation-bar') as typeof import('expo-navigation-bar')) : null;
+
+const lock = (o: 'landscape' | 'portrait') => {
+  if (!Orientation) return;
+  const L = Orientation.OrientationLock;
+  native(() => Orientation.lockAsync(o === 'landscape' ? L.LANDSCAPE : L.PORTRAIT_UP).catch(() => undefined));
 };
 
 /** Нижняя панель Android (кнопки или полоска жестов): в полном экране прячем, свайп от края вернёт её. */
 const navBar = (visible: boolean) => {
-  if (Platform.OS !== 'android') return;
-  NavigationBar.setVisibilityAsync(visible ? 'visible' : 'hidden').catch(() => undefined);
+  if (!NavigationBar) return;
+  native(() => NavigationBar.setVisibilityAsync(visible ? 'visible' : 'hidden').catch(() => undefined));
 };
 
 /** Полноэкранный режим: поворачиваем в ландшафт, прячем всё, кроме видео и панели. */
@@ -50,15 +64,15 @@ function useFullscreen() {
   const [fs, setFs] = useState(false);
   const was = useRef(false);
   useEffect(() => {
-    if (fs) lock(ScreenOrientation.OrientationLock.LANDSCAPE);
-    else if (was.current) lock(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+    if (fs) lock('landscape');
+    else if (was.current) lock('portrait');
     if (fs || was.current) navBar(!fs);
     was.current = fs;
   }, [fs]);
   // Уходим с плеера — возвращаем телефон в портрет и системные кнопки.
   useEffect(() => () => {
     if (!was.current) return;
-    lock(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+    lock('portrait');
     navBar(true);
   }, []);
   // Системная «Назад» в полном экране сначала выходит из него.
@@ -86,14 +100,19 @@ export default function Player() {
 
   // Старт фильма привязан к серверному времени, а не к концу анимации занавеса.
   // Считаем прямо при отрисовке, чтобы ни на кадр не показать видео раньше занавеса.
+  // Момент старта по часам телефона фиксируем один раз на сеанс: если смещение часов уточнится
+  // посреди интро, занавес не исчезнет раньше времени (он сам тоже считает от этого же момента).
   const introKey = session ? `${session.id}:${session.anchorAt}` : '';
+  const startAt = useRef({ key: '', localAt: 0 });
+  if (session && startAt.current.key !== introKey) {
+    startAt.current = { key: introKey, localAt: session.anchorAt - useClock.getState().offset };
+  }
   const [doneKey, setDoneKey] = useState('');
-  const introDone = !session || doneKey === introKey || session.anchorAt <= Date.now() + useClock.getState().offset;
+  const introDone = !session || doneKey === introKey || startAt.current.localAt <= Date.now();
   useEffect(() => {
     if (!session) return;
-    const left = session.anchorAt - (Date.now() + useClock.getState().offset);
     const key = introKey;
-    const id = setTimeout(() => setDoneKey(key), Math.max(0, left));
+    const id = setTimeout(() => setDoneKey(key), Math.max(0, startAt.current.localAt - Date.now()));
     return () => clearTimeout(id);
   }, [introKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -133,7 +152,7 @@ export default function Player() {
   const curtain = !introDone && (
     <Curtain
       key={`${session.id}:${session.anchorAt}`}
-      anchorAt={session.anchorAt}
+      startsAt={startAt.current.localAt}
       title={title}
       subtitle={`${myName} и ${partnerName} ${isAudio ? 'слушают' : 'смотрят'} вместе`}
       myName={myName}
@@ -195,7 +214,7 @@ export default function Player() {
                   big ? (
                     <View style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                       {/* Название по центру экрана, независимо от ширины плашки слева */}
-                      <View pointerEvents="none" style={{ position: 'absolute', left: 120, right: 120, alignItems: 'center' }}>
+                      <View pointerEvents="none" style={{ position: 'absolute', left: 190, right: 190, alignItems: 'center' }}>
                         <Text numberOfLines={1} style={{ fontFamily: fonts.display, fontSize: 15, color: '#FFFFFF' }}>
                           {title}
                         </Text>

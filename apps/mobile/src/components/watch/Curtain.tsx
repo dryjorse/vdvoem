@@ -15,7 +15,6 @@ import Svg, { Circle, Defs, Ellipse, G, LinearGradient as SvgGradient, Path, Rad
 import { INTRO_MS } from '@vdvoem/shared';
 import { colors, fonts } from '../../theme';
 import { Text } from '../text';
-import { useClock } from '../../lib/watchBus';
 
 /**
  * Интро перед совместным просмотром («занавес»).
@@ -155,7 +154,7 @@ function Character({
     y -= jumpTo * up;
     // Небольшая отдача после хвата.
     y += 14 * arc(seg(v, K.grab, K.grab + 260)) * up;
-    // Покачивание на ткани.
+    // Покачивание на ткани (ось вращения — у кулачков, над головой).
     const swingP = seg(v, K.grab, K.fallEnd);
     const rot = swingP > 0 ? Math.sin(swingP * Math.PI * 2.2) * 7 * (1 - swingP * 0.6) * side : 0;
     return { transform: [{ translateX: x }, { translateY: y }, { rotate: `${rot}deg` }] };
@@ -184,7 +183,7 @@ function Character({
   });
 
   return (
-    <Animated.View style={[{ width: size, alignItems: 'center', transformOrigin: 'center top' }, outer]}>
+    <Animated.View style={[{ width: size, alignItems: 'center', transformOrigin: [size / 2, -size * 0.2, 0] }, outer]}>
       <Animated.View style={[{ position: 'absolute', top: -size * 0.42, transformOrigin: 'center bottom' }, arms]}>
         <Arms size={size} tint={tint} />
       </Animated.View>
@@ -325,8 +324,8 @@ function useRise(t: SharedValue<number>, from: number, dur = 600, dist = 16) {
 }
 
 export type CurtainProps = {
-  /** Серверное время старта фильма (session.anchorAt). */
-  anchorAt: number;
+  /** Момент старта фильма по часам телефона (anchorAt с поправкой на часы сервера). */
+  startsAt: number;
   title: string;
   subtitle: string;
   myName: string;
@@ -339,7 +338,7 @@ export type CurtainProps = {
  */
 export function Curtain(p: CurtainProps) {
   // Сколько осталось до старта — считаем один раз при появлении. Дальше время идёт на UI-потоке.
-  const [left] = useState(() => p.anchorAt - (Date.now() + useClock.getState().offset));
+  const [left] = useState(() => p.startsAt - Date.now());
   if (left < MIN_LEFT_MS) return null;
   return <CurtainRun {...p} left={left} />;
 }
