@@ -5,6 +5,12 @@ import { keys, queryClient } from './queryClient';
 export type LocalMessage = MessageDto & { pending?: boolean; failed?: boolean };
 type Data = InfiniteData<MessagesPage, string | undefined>;
 
+function mapMessages(fn: (m: MessageDto) => MessageDto) {
+  queryClient.setQueryData<Data>(keys.messages, (data) =>
+    data && { ...data, pages: data.pages.map((p) => ({ ...p, items: p.items.map(fn) })) },
+  );
+}
+
 /** Вставить или заменить сообщение (по id или clientId) в первой странице кэша. */
 export function upsertMessage(m: LocalMessage) {
   queryClient.setQueryData<Data>(keys.messages, (data) => {
@@ -22,4 +28,49 @@ export function upsertMessage(m: LocalMessage) {
     if (!found && pages[0]) pages[0] = { ...pages[0], items: [m, ...pages[0].items] };
     return { ...data, pages };
   });
+}
+
+/**
+ * Пришло подтверждение прочтения. readerId прочитал сообщения собеседника до upTo:
+ * если это партнёр — мои сообщения получают ✓✓, если я сам (с этого или другого
+ * устройства) — входящие перестают считаться непрочитанными.
+ */
+export function applyRead(readerId: string, upTo: string, at = new Date().toISOString()) {
+  mapMessages((m) => (m.senderId !== readerId && !m.readAt && m.createdAt <= upTo ? { ...m, readAt: at } : m));
+}
+
+/** Последнее (самое новое) непрочитанное входящее сообщение в кэше. */
+export function newestUnreadIncoming(myId: string): MessageDto | null {
+  const data = queryClient.getQueryData<Data>(keys.messages);
+  for (const p of data?.pages ?? []) for (const m of p.items) if (m.senderId !== myId) return m.readAt ? null : m;
+  return null;
+}
+
+/** Есть ли сообщение (по id или clientId) в загруженной истории. */
+export function hasMessage(m: MessageDto): boolean {
+  const data = queryClient.getQueryData<Data>(keys.messages);
+  return !!data?.pages.some((p) => p.items.some((x) => x.id === m.id || (!!m.clientId && x.clientId === m.clientId)));
+}
+
+// Счётчик непрочитанных (число с сервера, см. useUnread).
+/** Чат сейчас на экране: входящие сразу прочитываются, бейдж не трогаем. */
+let chatVisible = false;
+export const setChatVisible = (v: boolean) => {
+  chatVisible = v;
+};
+
+export function bumpUnread(delta: number) {
+  if (chatVisible) return;
+  // Ещё не загружено — не выдумываем число, пусть придёт с сервера целиком.
+  if (!queryClient.getQueryData(keys.unread)) return void refreshUnread();
+  // Запрос, начатый до этого сообщения, не должен перезаписать прибавку старым числом.
+  void queryClient.cancelQueries({ queryKey: keys.unread });
+  queryClient.setQueryData<{ count: number }>(keys.unread, (d) => ({ count: Math.max(0, (d?.count ?? 0) + delta) }));
+}
+export function clearUnread() {
+  void queryClient.cancelQueries({ queryKey: keys.unread });
+  queryClient.setQueryData<{ count: number }>(keys.unread, { count: 0 });
+}
+export function refreshUnread() {
+  return queryClient.invalidateQueries({ queryKey: keys.unread });
 }
