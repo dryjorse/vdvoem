@@ -1,0 +1,118 @@
+package app.vdvoem.widget
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.TimeUnit
+
+/** Фоновое обновление виджета без запущенного приложения: WorkManager ходит на сервер сам. */
+internal object WidgetSync {
+  private const val PERIODIC = "app.vdvoem.widget.periodic"
+  private const val ONCE = "app.vdvoem.widget.once"
+
+  private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
+  /** Раз в 15 минут (минимум WorkManager), пока есть виджет и пользователь вошёл. */
+  fun schedule(context: Context) {
+    if (!WidgetRenderer.hasWidgets(context) || WidgetStore.session(context) == null) return
+    val request = PeriodicWorkRequestBuilder<WidgetRefreshWorker>(15, TimeUnit.MINUTES)
+      .setConstraints(network)
+      .build()
+    WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
+  }
+
+  /** Обновить как можно скорее. force — по нажатию «обновить»: перезапускает уже стоящий запрос. */
+  fun refreshNow(context: Context, force: Boolean) {
+    if (WidgetStore.session(context) == null) {
+      WidgetStore.setRefreshing(context, false)
+      WidgetRenderer.updateAll(context)
+      return
+    }
+    val request = OneTimeWorkRequestBuilder<WidgetRefreshWorker>().setConstraints(network).build()
+    WorkManager.getInstance(context).enqueueUniqueWork(
+      ONCE,
+      if (force) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+      request
+    )
+  }
+
+  fun cancel(context: Context) {
+    val wm = WorkManager.getInstance(context)
+    wm.cancelUniqueWork(PERIODIC)
+    wm.cancelUniqueWork(ONCE)
+  }
+}
+
+class WidgetRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+  private class Unauthorized : Exception()
+
+  override suspend fun doWork(): Result {
+    val context = applicationContext
+    val session = WidgetStore.session(context)
+    if (session == null || !WidgetRenderer.hasWidgets(context)) {
+      WidgetStore.setRefreshing(context, false)
+      WidgetRenderer.updateAll(context)
+      return Result.success()
+    }
+    return try {
+      val (couple, statuses) = withContext(Dispatchers.IO) {
+        val couple = get(session, "/couple")?.let { if (it == "null") null else JSONObject(it) }
+        val statuses = if (couple?.optJSONObject("partner") != null) get(session, "/status")?.let(::JSONArray) else null
+        couple to statuses
+      }
+      // Пока шёл запрос, пользователь мог выйти или войти под другим аккаунтом.
+      if (WidgetStore.session(context) != session) return Result.success()
+      WidgetStore.saveData(context, WidgetData.fromServer(session.meId, couple, statuses))
+      Result.success()
+    } catch (_: Unauthorized) {
+      // Токен истёк (живёт 30 дней): виджет просит войти, приложение при входе передаст новый.
+      if (WidgetStore.session(context) == session) {
+        WidgetStore.saveSession(context, null)
+        WidgetStore.saveData(context, WidgetData.SIGNED_OUT)
+        WidgetSync.cancel(context)
+      }
+      Result.success()
+    } catch (_: Exception) {
+      // Нет сети или сервер просыпается (бесплатный Render засыпает): старые данные остаются.
+      if (runAttemptCount < 2) Result.retry() else Result.failure()
+    } finally {
+      WidgetStore.setRefreshing(context, false)
+      WidgetRenderer.updateAll(context)
+    }
+  }
+
+  /** Тело ответа или null для пустого ответа. */
+  private fun get(session: WidgetStore.Session, path: String): String? {
+    val connection = URL(session.apiUrl + path).openConnection() as HttpURLConnection
+    try {
+      connection.requestMethod = "GET"
+      // Бесплатный сервер на Render просыпается до минуты.
+      connection.connectTimeout = 30_000
+      connection.readTimeout = 60_000
+      connection.setRequestProperty("Authorization", "Bearer ${session.token}")
+      connection.setRequestProperty("Accept", "application/json")
+      val code = connection.responseCode
+      if (code == 401) throw Unauthorized()
+      if (code == 204) return null
+      if (code !in 200..299) throw IOException("HTTP $code")
+      val body = connection.inputStream.bufferedReader().use { it.readText() }
+      return body.ifBlank { null }
+    } finally {
+      connection.disconnect()
+    }
+  }
+}
