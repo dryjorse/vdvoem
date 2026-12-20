@@ -35,6 +35,8 @@ export interface SyncConfig {
   softDrift: number;
   /** Насколько меняем скорость при мягкой подгонке: 0.05 → 0.95…1.05. */
   softRate: number;
+  /** Наибольший шаг скорости при отставании больше секунды (0.1 → 0.9…1.1). */
+  maxRateStep: number;
   /**
    * Если расхождение больше lazyDrift держится lazyAfterMs (у плеера со сменой скорости — втрое дольше),
    * один раз перематываем с выученным запасом на подгрузку. Иначе так бы и смотрели с отставанием.
@@ -61,6 +63,7 @@ export const DEFAULT_SYNC_CONFIG: SyncConfig = {
   pausedDrift: 0.25,
   softDrift: 0.3,
   softRate: 0.05,
+  maxRateStep: 0.1,
   lazyDrift: 0.5,
   lazyAfterMs: 8000,
   seekGraceMs: 2500,
@@ -153,6 +156,7 @@ export class WatchSync {
   /** Новое состояние с сервера. Устаревшее (меньший rev того же сеанса) отбрасывается. */
   setSession(next: WatchSessionDto | null): boolean {
     if (!isNewerWatch(this.session, next)) return false;
+    const before = this.target();
     if (!next || next.id !== this.session?.id) {
       this.pending = null;
       this.seekStreak = 0;
@@ -160,8 +164,13 @@ export class WatchSync {
       // Сервер принял наше нажатие (или чьё-то более новое) — дальше верим ему.
       this.pending = null;
     }
-    if (next?.rev !== this.session?.rev) this.holdUntil = null;
     this.session = next;
+    // Ожидание сбрасываем, только если общее время действительно изменилось (не эхо своего же нажатия).
+    const after = this.target();
+    if (this.holdUntil !== null && (!before || !after || before.playing !== after.playing ||
+      Math.abs(expectedPosition(before, this.now(), this.offset) - expectedPosition(after, this.now(), this.offset)) > 0.15)) {
+      this.holdUntil = null;
+    }
     return true;
   }
 
@@ -325,6 +334,11 @@ export class WatchSync {
       this.seekLead = Math.min(3, Math.max(0, this.seekLead - diff * 0.7));
     }
     if (wantPlaying && st === 'playing' && now - this.lastSeekAt < HOLD_WINDOW_MS && diff > HOLD_MIN_S && diff < HOLD_MAX_S) {
+      // Впереди — значит, запас на подгрузку был больше нужного: уменьшаем его.
+      if (this.measureLead) {
+        this.measureLead = false;
+        this.seekLead = Math.max(0, this.seekLead - diff * 0.7);
+      }
       this.holdUntil = now + diff * 1000;
       this.driftSince = null;
       this.doPause(now);
@@ -364,8 +378,8 @@ export class WatchSync {
       return acts;
     }
     if (this.player.setRate) {
-      // Отставание больше секунды догоняем вдвое быстрее (у YouTube скорость меняется шагами 0.05).
-      const step = Math.abs(diff) > 1 ? cfg.softRate * 2 : cfg.softRate;
+      // Отставание больше секунды догоняем быстрее, если плеер это позволяет (maxRateStep).
+      const step = Math.abs(diff) > 1 ? cfg.maxRateStep : cfg.softRate;
       const r = Math.abs(diff) > cfg.softDrift ? 1 - Math.sign(diff) * step : Math.abs(diff) < cfg.softDrift / 3 ? 1 : this.rate;
       if (r !== this.rate) acts.push(this.setRate(r));
     }

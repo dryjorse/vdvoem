@@ -10,7 +10,7 @@
   window.__yt = { seeks: 0, plays: 0, pauses: 0, loads: 0, rates: 0, taps: 0 };
   function Player(id, opts){
     var el=document.getElementById(id), v=document.createElement('video');
-    v.src=window.__clip||'/media/clip.mp4'; v.playsInline=true; v.muted=true; v.preload='auto';
+    v.src=window.__clip||'/media/clip.mp4'; v.playsInline=true; v.muted=false; v.preload='auto';
     v.style.cssText='width:100%;height:100%'; el.appendChild(v); window.__video=v;
     // Слушаем только сам плеер, как у настоящего YouTube в iframe: щит поверх должен это перехватить.
     v.addEventListener('click',function(){ __yt.taps++; if(v.paused) v.play(); else v.pause(); });
@@ -41,7 +41,7 @@
     this.getCurrentTime=function(){ return v.currentTime; };
     this.getDuration=function(){ return v.duration||0; };
     this.getPlayerState=function(){ return self.state; };
-    this.isMuted=function(){ return false; }; this.mute=function(){}; this.unMute=function(){}; this.setVolume=function(){};
+    this.isMuted=function(){ return v.muted; }; this.mute=function(){ v.muted=true; }; this.unMute=function(){ v.muted=false; }; this.setVolume=function(){};
   }
   window.YT={Player:Player};
   setTimeout(function(){ window.onYouTubeIframeAPIReady&&window.onYouTubeIframeAPIReady(); },0);

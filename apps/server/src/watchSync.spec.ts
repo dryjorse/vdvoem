@@ -163,6 +163,39 @@ describe('WatchSync: воспроизведение', () => {
     expect(Math.abs(w.player.t - w.sync.wantTime())).toBeLessThan(0.35);
   });
 
+  it('ожидание не сбрасывается подтверждением своей же перемотки (эхо с сервера)', () => {
+    const w = world({ seekBufferMs: 300, startBufferMs: 0 }, { hardDrift: 2, initialSeekLead: 1.5 });
+    w.sync.setSession(session());
+    w.run(3000);
+    const input = w.sync.intent('seek', w.sync.localTime() + 30)!;
+    w.run(700); // подгрузка закончилась, впереди на ~1 с — стоим
+    const pausesBefore = w.player.count('pause');
+    expect(pausesBefore).toBe(1);
+    w.sync.confirm({ ...w.sync.getSession()!, rev: 2, position: input.position, anchorAt: input.at! }); // ответ сервера пришёл поздно
+    w.run(5000);
+    expect(w.player.count('pause')).toBe(1); // никакого «играть-пауза-играть»
+    expect(w.player.count('play')).toBe(3); // старт, play при своей перемотке, конец ожидания
+    expect(Math.abs(w.player.t - w.sync.wantTime())).toBeLessThan(0.35);
+  });
+
+  it('быстрые перемотки: запас уменьшается, а не растёт', () => {
+    const w = world({ seekBufferMs: 300, startBufferMs: 0 }, { hardDrift: 2, initialSeekLead: 1.5 });
+    w.sync.setSession(session());
+    w.run(3000);
+    for (let k = 0; k < 4; k++) {
+      const input = w.sync.intent('seek', w.sync.localTime() + 30)!;
+      w.sync.confirm({ ...w.sync.getSession()!, rev: 2 + k, position: input.position, anchorAt: input.at! });
+      w.run(8000);
+    }
+    const pausesLast = w.player.count('pause');
+    const input = w.sync.intent('seek', w.sync.localTime() + 30)!;
+    w.sync.confirm({ ...w.sync.getSession()!, rev: 10, position: input.position, anchorAt: input.at! });
+    w.run(8000);
+    // Запас выучен ~0,3 с: последняя перемотка уже без заметного ожидания.
+    expect(w.player.count('pause')).toBe(pausesLast);
+    expect(Math.abs(w.player.t - w.sync.wantTime())).toBeLessThan(0.4);
+  });
+
   it('своя перемотка на медленной сети: со второго раза попадает в общее время', () => {
     const w = world({ seekBufferMs: 2500, startBufferMs: 0 }, { hardDrift: 2, initialSeekLead: 0.5 });
     w.sync.setSession(session());

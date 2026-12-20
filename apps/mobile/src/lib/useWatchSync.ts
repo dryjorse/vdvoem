@@ -50,7 +50,10 @@ export function useWatchSync(session: WatchSessionDto | null | undefined, handle
         // Пауза с экрана блокировки/наушников есть только у файлов и музыки: там её отправляем партнёру.
         // Перемотка YouTube — это подгрузка (0,3–3 с, на плохой сети дольше), поэтому до 2 с догоняем скоростью.
         // Перемотка YouTube на телефоне обычно грузится 0,5–2 с — начинаем с запаса 1,5 с (лишнее он выждет на паузе), дальше синхронизатор учится сам.
-        config: { detectExternal: ownControls, hardDrift: ownControls ? 1.5 : 2, initialSeekLead: ownControls ? 0 : 1.5 },
+        // У YouTube скорость не больше ±5 %: на 1.1 звук заметно «плывёт». Крупнее — перемоткой с запасом и ожиданием.
+        config: ownControls
+          ? { detectExternal: true, hardDrift: 1.5 }
+          : { detectExternal: false, hardDrift: 1.5, maxRateStep: 0.05, initialSeekLead: 1.5 },
         onExternal: (input) => send(input, e),
       },
     );

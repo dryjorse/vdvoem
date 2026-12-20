@@ -8,6 +8,8 @@ import { youtubeErrorText } from './youtubeErrors';
 import { youtubeHtml } from './youtubeHtml';
 
 const BASE_URL = 'https://vdvoem.app';
+/** Переходы, которые увели бы WebView с нашей страницы: страница ролика, канала, приложение, магазин. */
+const LEAVE_RE = /^(intent|vnd\.youtube|youtube|market):|^https?:\/\/(www\.|m\.)?(youtube\.com\/(watch|shorts|channel|c\/|user\/|@)|youtu\.be\/)/i;
 
 /**
  * YouTube через официальный IFrame API во WebView. Управление только нашими кнопками:
@@ -47,8 +49,9 @@ export const YouTubeSurface = memo(
             scrollEnabled={false}
             overScrollMode="never"
             bounces={false}
-            // Страница не должна уходить на youtube.com (например, по ссылке из плеера).
-            onShouldStartLoadWithRequest={(r) => r.url.startsWith(BASE_URL) || r.url.startsWith('about:') || r.isTopFrame === false}
+            // Страница не должна уходить на youtube.com или в приложение YouTube (ссылки из плеера).
+            // Остальное разрешаем: на Android isTopFrame не передаётся, и разрешающий список мог бы закрыть сам iframe.
+            onShouldStartLoadWithRequest={(r) => !LEAVE_RE.test(r.url)}
             style={{ flex: 1, backgroundColor: '#000' }}
             onMessage={(e) => {
               try {

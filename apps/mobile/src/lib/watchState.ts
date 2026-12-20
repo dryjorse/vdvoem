@@ -48,9 +48,10 @@ export function syncClock(): Promise<void> {
       }
       const rtt = Math.min(...samples.map((x) => x.t1 - x.t0));
       const stale = !best || Date.now() - best.at > BEST_TTL_MS;
-      if (stale || rtt <= best!.rtt * 1.5 + 30) {
+      // Старый замер устарел — новый принимаем не по первому пингу, а после трёх (из них берётся лучший).
+      if (!best || (stale && samples.length >= 3) || rtt <= best.rtt * 1.5 + 30) {
         useClock.getState().setMeasured(estimateClockOffset(samples)!);
-        if (stale || rtt < best!.rtt) best = { rtt, at: Date.now() };
+        if (!best || stale || rtt < best.rtt) best = { rtt, at: Date.now() };
       }
     }
   })()

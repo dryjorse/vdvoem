@@ -83,7 +83,7 @@ async function video(page) {
     const v = await f
       .evaluate(() => {
         const v = document.querySelector('video');
-        return v ? { t: v.currentTime, paused: v.paused, yt: window.__yt ?? null } : null;
+        return v ? { t: v.currentTime, paused: v.paused, muted: v.muted, yt: window.__yt ?? null } : null;
       })
       .catch(() => null);
     if (v) return v;
@@ -154,6 +154,7 @@ if (provider === 'other') {
   await check('сайт без управления встраивается у обоих после интро', fa.length === 1 && fb.length === 1, `${fa} / ${fb}`);
 } else {
   await check('после интро оба играют', s0[0] && s0[1] && !s0[0].paused && !s0[1].paused, fmt(s0));
+  if (provider === 'youtube') await check('и со звуком (предзагрузка без звука закончилась)', s0[0] && s0[1] && !s0[0].muted && !s0[1].muted, `muted A=${s0[0]?.muted} B=${s0[1]?.muted}`);
   const gap1 = await watchFor(10_000);
   const y1 = await both();
   await check(`10 с совместного просмотра: расхождение < ${GAP} с`, gap1 < GAP, `макс ${gap1.toFixed(2)} с, ${fmt(y1)}`);

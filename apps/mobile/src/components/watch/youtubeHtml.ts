@@ -53,7 +53,7 @@ function onYouTubeIframeAPIReady(){
       onStateChange:function(e){
         if(priming&&e.data===1) primed();
         else if(e.data===1||e.data===2||e.data===0){ started=true; loadingUntil=0; }
-        if(e.data===1&&rate!==1) applyRate(); tick(); },
+        if(e.data===1) applyRate(); tick(); },
       onError:function(e){ send({type:'error',code:e&&e.data}); }}});
   setInterval(tick,500);
 }
@@ -73,10 +73,15 @@ function tick(){ if(!ready||!player||!player.getCurrentTime) return;
   if(priming&&!wantPlay) state='idle';
   var time=(!started&&pendingAt!==null)?pendingAt:(!started&&priming)?0:(player.getCurrentTime()||0);
   send({type:'sample',time:time,duration:player.getDuration()||null,state:state}); }
-function applyRate(){ try{ player.setPlaybackRate(rate); }catch(_){} }
+// Скорость применяем в любом состоянии и проверяем при каждом старте: после паузы или загрузки YouTube мог её сбросить,
+// а синхронизатор считает, что она такая, какую он попросил.
+function applyRate(){ try{ if(player.getPlaybackRate()!==rate) player.setPlaybackRate(rate); }catch(_){} }
 function startAt(t){
   // Один запуск за раз: повторный play во время загрузки не начинает её заново.
   if(loading()) return;
+  // На медленной сети загрузка дольше 10 с: пока YouTube грузит то же место (состояние 3), не перезапускаем,
+  // иначе видео перезагружалось бы каждые 10 с и не начиналось никогда.
+  if(player.getPlayerState()===3&&Math.abs(t-loadAt)<=2){ loadingUntil=Date.now()+10000; return; }
   loadingUntil=Date.now()+10000; loadAt=t;
   player.loadVideoById({videoId:VID,startSeconds:t});
 }
@@ -87,14 +92,16 @@ window.cmd=function(c,a){ if(!ready) return;
   else if(c==='pause'){ wantPlay=false;
     if(started) player.pauseVideo(); else if(priming){ /* предзагрузка сама встанет на паузу */ } else if(loading()){ loadingUntil=0; pendingAt=player.getCurrentTime()||pendingAt; player.cueVideoById({videoId:VID,startSeconds:pendingAt||0}); } }
   else if(c==='seek'){
-    if(started) player.seekTo(a,true);
+    if(started){ player.seekTo(a,true);
+      // Из состояния «конец» seekTo запускает видео — на общей паузе возвращаем паузу.
+      if(!wantPlay&&st===0) player.pauseVideo(); }
     else {
       // Уже грузим (или предзагружаем) почти с этой секунды — не начинаем загрузку заново.
       pendingAt=a;
       if(loading()?Math.abs(a-loadAt)>2:wantPlay){ loadingUntil=0; startAt(a); }
     }
   }
-  else if(c==='rate'){ rate=a; if(st===1) applyRate(); }
+  else if(c==='rate'){ rate=a; applyRate(); }
   setTimeout(tick,0); };
 window.addEventListener('message',function(e){ try{var m=typeof e.data==='string'?JSON.parse(e.data):e.data; if(m&&m.cmd) window.cmd(m.cmd,m.arg);}catch(_){} });
 </script></body></html>`;
