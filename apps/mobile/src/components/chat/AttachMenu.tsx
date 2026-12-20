@@ -37,7 +37,10 @@ export function AttachMenu({ open, onClose, onPick }: { open: boolean; onClose: 
                 accessibilityLabel={label}
                 onPress={() => {
                   onClose();
-                  onPick(source);
+                  // iOS не показывает окно выбора, пока закрывается Modal, — ждём конца анимации.
+                  // В браузере, наоборот, выбор файла должен начаться сразу в обработчике нажатия.
+                  if (Platform.OS === 'ios') setTimeout(() => onPick(source), 400);
+                  else onPick(source);
                 }}
                 style={({ pressed }) => ({
                   flex: 1,

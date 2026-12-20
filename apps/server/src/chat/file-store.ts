@@ -14,7 +14,21 @@ export interface FileStore {
   /** Путь на диске (для disk) — отдаём сами, с Range. */
   localPath?(key: string): Promise<string | null>;
   /** Временная прямая ссылка (для s3) — клиент идёт по редиректу. */
-  signedUrl?(key: string, downloadName: string): Promise<string>;
+  signedUrl?(key: string, downloadName: string, mime: string): Promise<string>;
+}
+
+/** Что можно показывать прямо в приложении. Остальное (HTML, SVG, PDF…) отдаём только скачиванием. */
+const INLINE = /^(image\/(jpeg|png|gif|webp|heic|heif|avif)|video\/|audio\/)/;
+
+/** Тип и способ отдачи: HTML или SVG с чужим типом не должен исполняться ни у нас, ни в бакете. */
+export function served(mime: string, name: string): { inline: boolean; type: string; disposition: string } {
+  const inline = INLINE.test(mime);
+  const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  return {
+    inline,
+    type: inline ? mime : 'application/octet-stream',
+    disposition: `${inline ? 'inline' : 'attachment'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+  };
 }
 
 export const SAFE_KEY = /^[\w-]{1,64}\/[\w-]{16,64}\.[a-z0-9]{1,8}$/;
@@ -72,7 +86,7 @@ export class S3Store implements FileStore {
     const { size } = await stat(tmpPath);
     try {
       await this.s3.send(
-        new PutObjectCommand({ Bucket: this.opts.bucket, Key: key, Body: createReadStream(tmpPath), ContentType: mime, ContentLength: size }),
+        new PutObjectCommand({ Bucket: this.opts.bucket, Key: key, Body: createReadStream(tmpPath), ContentType: served(mime, '').type, ContentLength: size }),
       );
     } finally {
       await rm(tmpPath, { force: true });
@@ -83,13 +97,15 @@ export class S3Store implements FileStore {
     await this.s3.send(new DeleteObjectCommand({ Bucket: this.opts.bucket, Key: key }));
   }
 
-  signedUrl(key: string, downloadName: string): Promise<string> {
+  signedUrl(key: string, downloadName: string, mime: string): Promise<string> {
+    const how = served(mime, downloadName);
     return getSignedUrl(
       this.s3,
       new GetObjectCommand({
         Bucket: this.opts.bucket,
         Key: key,
-        ResponseContentDisposition: `inline; filename*=UTF-8''${encodeURIComponent(downloadName)}`,
+        ResponseContentDisposition: how.disposition,
+        ResponseContentType: how.type,
       }),
       { expiresIn: 3600 },
     );

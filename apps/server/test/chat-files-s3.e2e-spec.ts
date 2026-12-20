@@ -56,5 +56,12 @@ describe.skipIf(!endpoint)('Файлы чата в S3', () => {
     await http().delete(`/messages/${m.id}`).set(auth(a)).expect(200);
     await http().get(f.url).expect(404);
     expect((await fetch(signed)).status).toBe(404);
+
+    // HTML из бакета отдаётся только скачиванием, а не страницей.
+    const html = (await http().post('/chat/files').set(auth(a)).field('kind', 'file').attach('file', Buffer.from('<script>1</script>'), { filename: 'x.html', contentType: 'text/html' }).expect(201))
+      .body as ChatAttachment;
+    const hs = await fetch((await http().get(html.url).expect(302)).headers.location as string);
+    expect(hs.headers.get('content-type')).toBe('application/octet-stream');
+    expect(hs.headers.get('content-disposition')).toMatch(/^attachment/);
   });
 });

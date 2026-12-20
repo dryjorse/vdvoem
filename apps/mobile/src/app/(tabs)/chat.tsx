@@ -9,6 +9,7 @@ import { Bubble, DayDivider, dayKey } from '../../components/chat/Bubble';
 import { AttachMenu } from '../../components/chat/AttachMenu';
 import { Composer, type ComposerMode } from '../../components/chat/Composer';
 import { MediaViewer } from '../../components/chat/MediaViewer';
+import { stopVoice } from '../../lib/voicePlayer';
 import { MessageMenu, type MenuAction } from '../../components/chat/MessageMenu';
 import { Mood } from '../../components/Mood';
 import { Text } from '../../components/text';
@@ -62,10 +63,16 @@ export default function Chat() {
   const lastIncoming = myId ? items.find((m) => m.senderId !== myId) : undefined;
   const unread = lastIncoming && !lastIncoming.readAt ? lastIncoming : null;
   const visible = focused && active;
+  // Открытое фото партнёр удалил у обоих — просмотр закрывается.
+  const viewingLive = viewing ? items.find((m) => m.id === viewing.id && !m.deletedAt) : undefined;
   useEffect(() => {
     setChatVisible(visible);
     return () => setChatVisible(false);
   }, [visible]);
+  // Голосовое не играет дальше, когда ушли из чата.
+  useEffect(() => {
+    if (!focused) stopVoice();
+  }, [focused]);
   useEffect(() => {
     if (visible && myId && unread) markReadUpTo(myId, unread);
   }, [visible, myId, unread?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -322,6 +329,7 @@ export default function Chat() {
           />
         )}
         <Composer
+          active={visible}
           ref={input}
           value={text}
           onChange={onChange}
@@ -334,7 +342,7 @@ export default function Chat() {
         />
       </KeyboardAvoidingView>
       <AttachMenu open={attachOpen} onClose={() => setAttachOpen(false)} onPick={onPick} />
-      <MediaViewer a={viewing?.attachment ?? null} caption={viewing?.text} onClose={() => setViewing(null)} onShare={share} />
+      <MediaViewer a={viewingLive?.attachment ?? null} caption={viewingLive?.text} onClose={() => setViewing(null)} onShare={share} />
       <MessageMenu onShareFile={share} m={menuFor} mine={menuFor?.senderId === me?.id} onClose={() => setMenuFor(null)} onAction={onAction} onToast={setToast} />
       <Toast text={toast} onHide={() => setToast(null)} bottom={90} />
     </Screen>

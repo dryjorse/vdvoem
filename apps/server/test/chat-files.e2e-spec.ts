@@ -28,6 +28,7 @@ describe('Чат: фото, голосовые и файлы', () => {
   let timur: AuthResponse;
   let alina: AuthResponse;
   let eve: AuthResponse;
+  let bob: AuthResponse;
   let alinaPhone: Socket;
 
   const reg = async (login: string) =>
@@ -52,7 +53,7 @@ describe('Чат: фото, голосовые и файлы', () => {
     timur = await reg('timur');
     alina = await reg('alina');
     eve = await reg('eve');
-    const bob = await reg('bob');
+    bob = await reg('bob');
     await pair(timur, alina);
     await pair(eve, bob);
     alinaPhone = io(url, { auth: { token: alina.token }, transports: ['websocket'], reconnection: false });
@@ -79,7 +80,8 @@ describe('Чат: фото, голосовые и файлы', () => {
 
     const res = await http().get(a.url).expect(200);
     expect(res.headers['content-type']).toBe('image/png');
-    expect(res.headers['content-disposition']).toContain("inline; filename*=UTF-8''%D0%9C%D0%BE%D1%80%D0%B5.png");
+    expect(res.headers['content-disposition']).toContain("inline; filename=\"____.png\"; filename*=UTF-8''%D0%9C%D0%BE%D1%80%D0%B5.png");
+    expect(res.headers['cache-control']).toBe('private, max-age=86400');
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(Buffer.compare(res.body as Buffer, PNG)).toBe(0);
 
@@ -128,6 +130,14 @@ describe('Чат: фото, голосовые и файлы', () => {
     expect(res.headers['content-security-policy']).toContain('sandbox');
     await http().get('/chat/files/..%2F..%2Fetc/passwd').expect(404);
     await http().get('/chat/files/abc/nope.png').expect(404);
+
+    // Параллельные загрузки не обходят место пары: из трёх по 900 КБ проходят две.
+    const par = await Promise.all([1, 2, 3].map((i) => upload(eve, Buffer.alloc(900_000), `p${i}.mp4`, 'video/mp4', { kind: 'video' })));
+    expect(par.map((r) => r.status).sort()).toEqual([201, 201, 413]);
+    // Один файл двумя сообщениями одновременно: одно уходит, второе — понятная ошибка, не 500.
+    const one = (await upload(bob, Buffer.from('x'), 'one.txt', 'text/plain', { kind: 'file' }).expect(201)).body as ChatAttachment;
+    const twice = await Promise.all([send(bob, { attachmentId: one.id }), send(bob, { attachmentId: one.id })]);
+    expect(twice.map((r) => r.status).sort()).toEqual([201, 400]);
   });
 
   it('«удалить у обоих» удаляет файл, брошенные загрузки чистятся', async () => {

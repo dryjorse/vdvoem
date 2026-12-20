@@ -66,10 +66,19 @@ export interface Attach {
 /** Доля загрузки вложений по clientId (0…1). */
 export const useUploads = create<Record<string, number>>(() => ({}));
 const cancels = new Map<string, () => void>();
+/** Отменённые отправки: если файл успел догрузиться, сообщение всё равно не отправляем. */
+const cancelled = new Set<string>();
+
+const dropProgress = (clientId: string) =>
+  useUploads.setState((st) => {
+    const { [clientId]: _, ...rest } = st;
+    return rest;
+  }, true);
 
 /** Остановить загрузку и убрать сообщение. */
 export function cancelUpload(m: LocalMessage) {
   if (!m.clientId) return;
+  cancelled.add(m.clientId);
   cancels.get(m.clientId)?.();
   cancels.delete(m.clientId);
   dropLocalMessage(m.clientId);
@@ -129,6 +138,7 @@ export function useSendMessage() {
         upload,
         pending: true,
       };
+      cancelled.delete(clientId);
       upsertMessage(draft);
       try {
         let attachmentId = upload?.attachmentId;
@@ -147,6 +157,9 @@ export function useSendMessage() {
             cancels.delete(clientId);
           }
           upload.attachmentId = attachmentId;
+          // Файл на сервере, дальше отправка сообщения: отменить её уже нельзя, в пузыре просто кружок.
+          dropProgress(clientId);
+          if (cancelled.has(clientId)) return;
         }
         const input = { clientId, text, ...(replyTo ? { replyToId: replyTo.id } : null), ...(attachmentId ? { attachmentId } : null) };
         const s = getSocket();
@@ -157,15 +170,14 @@ export function useSendMessage() {
             })
           : await api.sendMessage(input);
         upsertMessage(saved);
-      } catch {
+      } catch (e) {
+        // Неотправленный файл сервер стирает через час: при повторе его надо загрузить заново.
+        if (upload?.attachmentId && e instanceof Error && /Файл не найден/.test(e.message)) upload.attachmentId = undefined;
         if (cachedMessage(draft.id) || localMessages().some((x) => x.clientId === clientId)) {
           upsertMessage({ ...draft, upload, pending: false, failed: true });
         }
       } finally {
-        useUploads.setState((st) => {
-          const { [clientId]: _, ...rest } = st;
-          return rest;
-        }, true);
+        dropProgress(clientId);
       }
     },
     [me, couple],

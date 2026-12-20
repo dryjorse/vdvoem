@@ -77,8 +77,8 @@ function metaWidth(m: LocalMessage, mine: boolean): number {
   return 32 + (m.editedAt && !deleted ? 27 : 0) + (mine && !deleted ? 19 : 0);
 }
 
-function Meta({ m, mine }: { m: LocalMessage; mine: boolean }) {
-  const onAccent = mine && !m.deletedAt;
+function Meta({ m, mine, onDark }: { m: LocalMessage; mine: boolean; onDark?: boolean }) {
+  const onAccent = onDark ?? (mine && !m.deletedAt);
   const color = onAccent ? 'rgba(255,255,255,0.85)' : colors.textSecondary;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
@@ -127,7 +127,7 @@ export const Bubble = memo(function Bubble({ m, mine, joinTop, joinBottom, highl
           {/* У фото без подписи время лежит прямо на картинке. */}
           {media && !hasText && (
             <View style={{ position: 'absolute', right: 8, bottom: 8, backgroundColor: 'rgba(28,14,32,0.55)', borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 }}>
-              <Meta m={m} mine />
+              <Meta m={m} mine={mine} onDark />
             </View>
           )}
         </View>
@@ -150,8 +150,8 @@ export const Bubble = memo(function Bubble({ m, mine, joinTop, joinBottom, highl
         <View style={{ width: metaWidth(m, mine) + 8, height: 10 }} />
             </Text>
           ) : (
-            // Голосовое или файл без подписи: время отдельной строкой справа.
-            <View style={{ height: 14 }} />
+            // Голосовое или файл без подписи: время в правом нижнем углу, на строке с длительностью или размером.
+            null
           )}
           <View style={{ position: 'absolute', right: media ? 9 : 0, bottom: media ? 5 : 1 }}>
             <Meta m={m} mine={mine} />

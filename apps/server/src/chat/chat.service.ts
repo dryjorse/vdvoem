@@ -111,7 +111,13 @@ export class ChatService {
         replyToId: replyTo?.id,
         attachmentId: file?.id,
       })
-      .returning();
+      .returning()
+      .catch((e: unknown) => {
+        // Тот же файл уже ушёл другим сообщением или успел удалиться — это ошибка клиента, не сервера.
+        const code = (e as { code?: string; cause?: { code?: string } }).code ?? (e as { cause?: { code?: string } }).cause?.code;
+        if (file && (code === '23505' || code === '23503')) throw new BadRequestException('Файл не найден. Загрузите его ещё раз');
+        throw e;
+      });
     const dto = toMessageDto(row, replyTo && (await this.quoted(replyTo)), file);
     this.rt.toCouple(couple.id, 'chat:message', dto);
     // TODO: push-уведомление партнёру, если он не в сети.

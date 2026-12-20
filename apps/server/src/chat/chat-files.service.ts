@@ -88,33 +88,44 @@ export class ChatFilesService implements OnModuleInit, OnModuleDestroy {
       const mime = (file.mimetype || 'application/octet-stream').slice(0, 120);
       const ext = extension(name, mime);
       if (!kindMatches(meta.kind, mime, ext)) throw new BadRequestException('Файл не похож на то, что вы отправляете');
-      const [used] = await this.db
-        .select({ total: sum(chatFiles.size) })
-        .from(chatFiles)
-        .where(eq(chatFiles.coupleId, coupleId));
-      if (Number(used?.total ?? 0) + file.size > config.chatFiles.coupleQuotaBytes) {
-        throw new PayloadTooLargeException(
-          `Место для файлов в чате закончилось (${Math.round(config.chatFiles.coupleQuotaBytes / 1048576)} МБ). Удалите старые фото или файлы`,
-        );
-      }
       const key = `${coupleId}/${randomBytes(18).toString('base64url')}.${ext}`;
-      await this.store.put(key, file.path, mime);
-      const [row] = await this.db
-        .insert(chatFiles)
-        .values({
-          coupleId,
-          uploaderId: userId,
-          storageKey: key,
-          kind: meta.kind,
-          name,
-          mime,
-          size: file.size,
-          width: meta.width,
-          height: meta.height,
-          durationMs: meta.durationMs,
-          waveform: meta.waveform,
-        })
-        .returning();
+      // Квоту проверяем и место занимаем под замком пары: параллельные загрузки не проскочат лимит.
+      const row = await this.db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'chat-files:' + coupleId}))`);
+        const [used] = await tx
+          .select({ total: sum(chatFiles.size) })
+          .from(chatFiles)
+          .where(eq(chatFiles.coupleId, coupleId));
+        if (Number(used?.total ?? 0) + file.size > config.chatFiles.coupleQuotaBytes) {
+          throw new PayloadTooLargeException(
+            `Место для файлов в чате закончилось (${Math.round(config.chatFiles.coupleQuotaBytes / 1048576)} МБ). Удалите старые фото или файлы`,
+          );
+        }
+        const [r] = await tx
+          .insert(chatFiles)
+          .values({
+            coupleId,
+            uploaderId: userId,
+            storageKey: key,
+            kind: meta.kind,
+            name,
+            mime,
+            size: file.size,
+            width: meta.width,
+            height: meta.height,
+            durationMs: meta.durationMs,
+            waveform: meta.waveform,
+          })
+          .returning();
+        return r;
+      });
+      // Запись есть до самого файла: если сохранить не удалось, убираем её, и ничего не теряется без учёта.
+      try {
+        await this.store.put(key, file.path, mime);
+      } catch (e) {
+        await this.db.delete(chatFiles).where(eq(chatFiles.id, row.id));
+        throw e;
+      }
       return toAttachment(row);
     } finally {
       await rm(file.path, { force: true });

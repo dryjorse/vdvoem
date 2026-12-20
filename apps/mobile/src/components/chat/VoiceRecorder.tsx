@@ -1,7 +1,7 @@
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, type RecordingOptions } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { AppState, Platform, Pressable, View } from 'react-native';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import type { Attach } from '../../lib/queries';
 import { stopVoice } from '../../lib/voicePlayer';
@@ -65,21 +65,30 @@ export function VoiceRecorder({ onDone, onCancel, onError }: Props) {
   const started = useRef(false);
   const finished = useRef(false);
 
+  const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+
   useEffect(() => {
-    let timer: ReturnType<typeof setInterval> | undefined;
+    // Компонент могут убрать, пока ждём разрешение или микрофон: после каждого await проверяем, что запись ещё нужна.
+    let alive = true;
+    finished.current = false;
+    started.current = false;
+    const wanted = () => alive && !finished.current;
     (async () => {
       const perm = await requestRecordingPermissionsAsync();
+      if (!wanted()) return;
       if (!perm.granted) {
         onError('Разрешите доступ к микрофону, чтобы записывать голосовые');
         return onCancel();
       }
       stopVoice();
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      if (!wanted()) return;
       await recorder.prepareToRecordAsync();
+      if (!wanted()) return;
       recorder.record();
       started.current = true;
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-      timer = setInterval(() => {
+      timer.current = setInterval(() => {
         const st = recorder.getStatus();
         const l = level(st.metering);
         levels.current.push(l);
@@ -88,13 +97,21 @@ export function VoiceRecorder({ onDone, onCancel, onError }: Props) {
         if (st.durationMillis >= MAX_MS) void finish(true);
       }, 100);
     })().catch(() => {
+      if (!wanted()) return;
       onError('Не получилось включить микрофон');
       onCancel();
     });
+    // Свернули приложение — запись отменяем, микрофон не остаётся включённым в фоне.
+    const appState = AppState.addEventListener('change', (st) => {
+      if (st !== 'active') void finish(false);
+    });
     return () => {
-      clearInterval(timer);
+      alive = false;
+      appState.remove();
+      clearInterval(timer.current);
       // Ушли с экрана посреди записи — просто останавливаем.
       if (started.current && !finished.current) recorder.stop().catch(() => undefined);
+      finished.current = true;
       setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -102,13 +119,15 @@ export function VoiceRecorder({ onDone, onCancel, onError }: Props) {
   async function finish(send: boolean) {
     if (finished.current) return;
     finished.current = true;
+    clearInterval(timer.current);
+    if (!started.current) return onCancel();
     const duration = recorder.getStatus().durationMillis || ms;
     await recorder.stop().catch(() => undefined);
     await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
     const uri = recorder.uri;
     if (!send) return onCancel();
-    if (!uri || duration < 700) {
-      onError('Слишком коротко — удерживайте запись хотя бы секунду');
+    if (!uri || duration < 1000) {
+      onError('Слишком коротко: запишите хотя бы секунду');
       return onCancel();
     }
     const web = Platform.OS === 'web';
@@ -132,12 +151,12 @@ export function VoiceRecorder({ onDone, onCancel, onError }: Props) {
         accessibilityLabel="Удалить запись"
         onPress={() => void finish(false)}
         hitSlop={6}
-        style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.soft }}
+        style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border }}
       >
         <IconTrash size={22} color={colors.accent} />
       </Pressable>
       <View
-        accessibilityLiveRegion="polite"
+        accessible
         accessibilityLabel={`Идёт запись, ${formatDuration(ms)}`}
         style={{
           flex: 1,

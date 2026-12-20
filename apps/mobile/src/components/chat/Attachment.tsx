@@ -40,7 +40,15 @@ export function mediaBox(a: Pick<ChatAttachment, 'width' | 'height'>): { width: 
 /** Кружок загрузки поверх вложения, с отменой. */
 function UploadBadge({ m, onCancel, dark }: { m: LocalMessage; onCancel: (m: LocalMessage) => void; dark?: boolean }) {
   const part = useUploads((s) => (m.clientId ? s[m.clientId] : undefined));
-  if (!m.pending || part === undefined) return null;
+  if (!m.pending || !m.upload) return null;
+  if (part === undefined) {
+    // Файл уже на сервере, ждём подтверждения сообщения.
+    return (
+      <View accessibilityLabel="Отправляется" style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: dark ? 'rgba(28,14,32,0.6)' : 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color="#FFFFFF" />
+      </View>
+    );
+  }
   return (
     <Pressable
       accessibilityRole="button"
@@ -74,24 +82,30 @@ function Waveform({ wave, progress, color, dim, onSeek }: { wave: number[]; prog
   }, [wave]);
   return (
     <Pressable
-      accessibilityRole="adjustable"
+      accessibilityRole={onSeek ? 'adjustable' : undefined}
       accessibilityLabel="Перемотка"
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}
+      accessibilityActions={onSeek ? [{ name: 'increment' }, { name: 'decrement' }] : undefined}
+      onAccessibilityAction={(e) => onSeek?.(Math.min(1, Math.max(0, progress + (e.nativeEvent.actionName === 'increment' ? 0.1 : -0.1))))}
       disabled={!onSeek}
       onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)}
-      onPress={(e: GestureResponderEvent) => w && onSeek?.(e.nativeEvent.locationX / w)}
-      style={{ flex: 1, height: 30, flexDirection: 'row', alignItems: 'center', gap: 2 }}
+      onPress={(e: GestureResponderEvent) => w && onSeek?.(Math.min(1, Math.max(0, e.nativeEvent.locationX / w)))}
+      style={{ flex: 1, height: 30 }}
     >
-      {bars.map((v, i) => (
-        <View
-          key={i}
-          style={{
-            flex: 1,
-            height: Math.max(3, Math.round(4 + v * 24)),
-            borderRadius: 2,
-            backgroundColor: i / bars.length < progress ? color : dim,
-          }}
-        />
-      ))}
+      {/* Полоски не ловят касания: иначе locationX считается от полоски, а не от всей волны. */}
+      <View pointerEvents="none" style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+        {bars.map((v, i) => (
+          <View
+            key={i}
+            style={{
+              flex: 1,
+              height: Math.max(3, Math.round(4 + v * 24)),
+              borderRadius: 2,
+              backgroundColor: i / bars.length < progress ? color : dim,
+            }}
+          />
+        ))}
+      </View>
     </Pressable>
   );
 }
@@ -116,6 +130,7 @@ function VoiceRow({ m, a, mine, onCancel, onLongPress }: { m: LocalMessage; a: C
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={playing ? 'Пауза' : music ? `Слушать ${a.name}` : 'Слушать голосовое'}
+          accessibilityHint={a.durationMs ? `Длительность ${formatDuration(a.durationMs)}` : undefined}
           onPress={() => void toggleVoice(m.id, fileUrl(a.url), a.durationMs)}
           onLongPress={onLongPress}
           style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: mine ? '#FFFFFF' : colors.accent, alignItems: 'center', justifyContent: 'center' }}
@@ -164,6 +179,7 @@ function FileRow({ m, a, mine, onOpen, onCancel, onLongPress }: { m: LocalMessag
       accessibilityRole="button"
       accessibilityLabel={`Файл ${a.name}, ${formatSize(a.size)}. Открыть`}
       disabled={uploading}
+      accessibilityState={{ disabled: uploading }}
       onPress={onOpen}
       // Долгое нажатие на вложение открывает то же меню, что и на пузыре.
       onLongPress={onLongPress}
@@ -203,6 +219,7 @@ function MediaTile({ m, a, onOpen, onCancel, onLongPress }: { m: LocalMessage; a
       accessibilityRole="imagebutton"
       accessibilityLabel={video ? `Видео ${formatDuration(a.durationMs)}. Открыть` : 'Фото. Открыть'}
       disabled={uploading}
+      accessibilityState={{ disabled: uploading }}
       onPress={onOpen}
       // Долгое нажатие на вложение открывает то же меню, что и на пузыре.
       onLongPress={onLongPress}
@@ -244,7 +261,10 @@ export interface AttachmentProps {
 export const Attachment = memo(function Attachment({ m, mine, onOpen, onCancel, onLongPress }: AttachmentProps) {
   const a = m.attachment;
   if (!a) return null;
-  const long = () => onLongPress(m);
+  // Пока сообщение не отправлено, меню нет (как и у самого пузыря).
+  const long = () => {
+    if (!m.pending && !m.failed) onLongPress(m);
+  };
   if (a.kind === 'image' || a.kind === 'video') return <MediaTile m={m} a={a} onOpen={() => onOpen(m)} onCancel={onCancel} onLongPress={long} />;
   if (a.kind === 'voice' || a.kind === 'audio') return <VoiceRow m={m} a={a} mine={mine} onCancel={onCancel} onLongPress={long} />;
   return <FileRow m={m} a={a} mine={mine} onOpen={() => onOpen(m)} onCancel={onCancel} onLongPress={long} />;

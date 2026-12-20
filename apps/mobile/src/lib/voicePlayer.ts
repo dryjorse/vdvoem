@@ -18,6 +18,8 @@ export const useVoice = create<VoiceState>(() => ({ current: null, playing: fals
 
 let player: AudioPlayer | null = null;
 let sub: { remove: () => void } | null = null;
+/** Номер последнего нажатия: быстрые нажатия на разные сообщения не создают два плеера. */
+let ticket = 0;
 
 function stopCurrent() {
   sub?.remove();
@@ -43,17 +45,20 @@ export async function toggleVoice(id: string, url: string, durationMs?: number) 
     useVoice.setState({ playing: !st.playing });
     return;
   }
+  const mine = ++ticket;
   stopCurrent();
+  useVoice.setState({ current: id, playing: true, position: 0, duration: (durationMs ?? 0) / 1000 });
   await setAudioModeAsync({ playsInSilentMode: true }).catch(() => undefined);
+  if (mine !== ticket) return;
   const p = createAudioPlayer(url, { updateInterval: 100 });
   player = p;
-  useVoice.setState({ current: id, playing: true, position: 0, duration: (durationMs ?? 0) / 1000 });
   sub = p.addListener('playbackStatusUpdate', (s) => {
     if (player !== p) return;
     const finished = s.didJustFinish;
     useVoice.setState({
       position: finished ? 0 : s.currentTime,
-      duration: s.duration || useVoice.getState().duration,
+      // У webm из браузерной записи длительность бывает Infinity.
+      duration: Number.isFinite(s.duration) && s.duration > 0 ? s.duration : useVoice.getState().duration,
       playing: finished ? false : s.playing,
     });
     if (finished) void p.seekTo(0);
@@ -71,6 +76,7 @@ export function seekVoice(id: string, part: number) {
 }
 
 export function stopVoice() {
+  ticket++;
   stopCurrent();
   useVoice.setState({ current: null, playing: false, position: 0 });
 }

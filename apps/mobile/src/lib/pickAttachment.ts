@@ -47,7 +47,8 @@ export async function pickAttachment(source: PickSource): Promise<Attach | null>
   const mime = a.mimeType || (video ? 'video/mp4' : 'image/jpeg');
   const ext = mime.split('/')[1]?.replace('quicktime', 'mov').replace('jpeg', 'jpg') || (video ? 'mp4' : 'jpg');
   return {
-    file: { uri: a.uri, name: a.fileName || `${video ? 'video' : 'photo'}-${Date.now()}.${ext}`, mimeType: mime, file: a.file },
+    // iOS пережимает HEIC в JPEG, а имя оставляет «IMG_1234.HEIC» — подставляем настоящее расширение.
+    file: { uri: a.uri, name: `${(a.fileName || `${video ? 'video' : 'photo'}-${Date.now()}`).replace(/\.[^.]+$/, '')}.${ext}`, mimeType: mime, file: a.file },
     kind: video ? 'video' : 'image',
     size: a.fileSize ?? 0,
     width: a.width || undefined,

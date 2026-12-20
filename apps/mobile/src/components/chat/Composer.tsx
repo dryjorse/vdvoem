@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { forwardRef, useState } from 'react';
+import { forwardRef, useEffect, useState } from 'react';
 import { Platform, Pressable, View, type TextInputInstance } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import type { MessageQuote } from '@vdvoem/shared';
@@ -23,6 +23,8 @@ interface Props {
   /** Записанное голосовое. */
   onVoice: (a: Attach) => void;
   onError: (text: string) => void;
+  /** Экран чата открыт и приложение на переднем плане. */
+  active?: boolean;
 }
 
 const LINE = 20;
@@ -31,13 +33,17 @@ const MAX_LINES = 5;
 
 /** Поле ввода чата: растёт до пяти строк, над ним — плашка ответа или редактирования. */
 export const Composer = forwardRef<TextInputInstance, Props>(function Composer(
-  { value, onChange, onSubmit, mode, onCancelMode, onAttach, onVoice, onError },
+  { value, onChange, onSubmit, mode, onCancelMode, onAttach, onVoice, onError, active = true },
   ref,
 ) {
   // На вебе многострочное поле само не растёт — считаем высоту по содержимому.
   const [h, setH] = useState(LINE);
   const [focused, setFocused] = useState(false);
   const [recording, setRecording] = useState(false);
+  // Ушли на другую вкладку (вкладки не размонтируются) — запись отменяется.
+  useEffect(() => {
+    if (!active) setRecording(false);
+  }, [active]);
   const can = !!value.trim();
   const editing = mode?.kind === 'edit';
 
