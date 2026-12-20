@@ -13,40 +13,71 @@
  * 2. CMAKE_OBJECT_PATH_MAX=230: если путь объектного файла всё равно длиннее,
  *    CMake сам заменяет начало пути на md5-хеш (штатная возможность CMake).
  *
- * Плагин дописывает блок в android/build.gradle, поэтому переживает expo prebuild.
+ * ГДЕ стоит блок — важно. В android/build.gradle есть
+ *   apply plugin: "com.facebook.react.rootproject"
+ * Этот плагин вызывает subproject.evaluationDependsOn(":app"), то есть :app целиком
+ * вычисляется прямо в момент этой строки, и AGP после этого запрещает менять
+ * buildStagingDirectory («It is too late to set buildStagingDirectory»). Поэтому блок
+ * вставляется ДО строк apply plugin: подписка pluginManager.withPlugin срабатывает
+ * в момент, когда модуль сам применяет com.android.application/library, то есть
+ * во время вычисления его build.gradle, до того как AGP прочитает настройки.
+ * На случай, если модуль всё же уже вычислен, установка обёрнута в try/catch:
+ * плагин может лишь не сработать с предупреждением, но не уронить сборку.
+ *
+ * Плагин правит android/build.gradle, поэтому переживает expo prebuild --clean.
  */
 const { withProjectBuildGradle } = require('expo/config-plugins');
 
 const MARKER = '// @vdvoem/windows-native-paths';
 
-const BLOCK = `
-${MARKER}: короткие пути для CMake/ninja на Windows (см. apps/mobile/plugins/with-windows-native-paths.js)
+const BLOCK = `${MARKER}: короткие пути для CMake/ninja на Windows (см. apps/mobile/plugins/with-windows-native-paths.js)
+// Должен стоять ДО apply plugin: "com.facebook.react.rootproject", иначе :app уже вычислен.
 if (System.getProperty('os.name').toLowerCase().contains('windows')) {
-  def cxxRoot = new File((System.getenv('SystemDrive') ?: 'C:') + '\\\\.cxx')
-  if (cxxRoot.isDirectory() || cxxRoot.mkdirs()) {
+  def vdvoemCxxRoot = new File((System.getenv('SystemDrive') ?: 'C:') + '\\\\.cxx')
+  if (vdvoemCxxRoot.isDirectory() || vdvoemCxxRoot.mkdirs()) {
     allprojects { p ->
       ['com.android.application', 'com.android.library'].each { id ->
         p.pluginManager.withPlugin(id) {
           def hash = Integer.toHexString(p.projectDir.canonicalPath.toLowerCase().hashCode())
-          p.android.externalNativeBuild.cmake.buildStagingDirectory = new File(cxxRoot, hash)
-          p.android.defaultConfig.externalNativeBuild.cmake.arguments('-DCMAKE_OBJECT_PATH_MAX=230')
+          try {
+            p.android.externalNativeBuild.cmake.buildStagingDirectory = new File(vdvoemCxxRoot, hash)
+            p.android.defaultConfig.externalNativeBuild.cmake.arguments('-DCMAKE_OBJECT_PATH_MAX=230')
+          } catch (Exception e) {
+            p.logger.warn("vdvoem: короткий путь для C++ в \${p.path} не задан: \${e.message}")
+          }
         }
       }
     }
   } else {
-    logger.warn("vdvoem: не удалось создать \${cxxRoot}, C++ собирается в папке проекта")
+    logger.warn("vdvoem: не удалось создать \${vdvoemCxxRoot}, C++ собирается в папке проекта")
   }
 }
+
 `;
+
+// Первая строка, перед которой ставим блок: самый ранний apply plugin в корневом файле.
+const ANCHOR = /^apply plugin:.*$/m;
+
+function addBlock(contents) {
+  if (contents.includes(MARKER)) return contents;
+  const match = ANCHOR.exec(contents);
+  if (!match) {
+    throw new Error(
+      'with-windows-native-paths: в android/build.gradle не найдено "apply plugin:", ' +
+        'некуда вставить блок (шаблон Expo изменился, плагин нужно обновить)',
+    );
+  }
+  return contents.slice(0, match.index) + BLOCK + contents.slice(match.index);
+}
 
 module.exports = function withWindowsNativePaths(config) {
   return withProjectBuildGradle(config, (cfg) => {
     if (cfg.modResults.language !== 'groovy') {
       throw new Error('with-windows-native-paths: ожидался android/build.gradle на Groovy');
     }
-    if (!cfg.modResults.contents.includes(MARKER)) {
-      cfg.modResults.contents += BLOCK;
-    }
+    cfg.modResults.contents = addBlock(cfg.modResults.contents);
     return cfg;
   });
 };
+
+module.exports.addBlock = addBlock;
