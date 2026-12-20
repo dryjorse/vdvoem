@@ -92,7 +92,7 @@
         "expo-widgets",
         {
           "groupIdentifier": "group.app.vdvoem",
-          "enableAndroid": true,
+          "enableAndroid": false,
           "widgets": [
             {
               "name": "PartnerWidget",
@@ -103,13 +103,6 @@
                   "systemSmall",
                   "systemMedium"
                 ]
-              },
-              "android": {
-                "minWidth": 250,
-                "minHeight": 110,
-                "targetCellWidth": 4,
-                "targetCellHeight": 2,
-                "resizeMode": "both"
               }
             }
           ]

@@ -7,6 +7,8 @@ import { daysTogether, MOOD_META, MOODS, type CoupleDto, type Mood, type StatusD
 import PartnerWidget from '../widgets/PartnerWidget';
 import { EMPTY_WIDGET, type PartnerWidgetProps } from '../widgets/types';
 import { keys, queryClient } from './queryClient';
+import { AndroidWidget } from './androidWidget';
+import { API_URL } from './config';
 import { useSession } from './session';
 
 /** PNG персонажей для виджета (виджет не умеет рисовать анимированный SVG). */
@@ -77,8 +79,34 @@ function buildProps(at: Date, images: Record<Mood, string> | null): PartnerWidge
 
 let last = '';
 
+/**
+ * Android: отдать нативному виджету сессию и данные. Он рисует их сам (свои шрифты, дни считает
+ * по текущей дате) и раз в 15 минут сам обновляет статус с сервера, даже когда приложение закрыто.
+ */
+function syncAndroidWidget() {
+  if (!AndroidWidget) return;
+  const { token, me } = useSession.getState();
+  const couple = queryClient.getQueryData<CoupleDto | null>(keys.couple);
+  const statuses = queryClient.getQueryData<StatusDto[]>(keys.statuses);
+  // Пока что-то не загрузилось, не затираем то, что виджет уже показывает.
+  if (token && me && (couple === undefined || (couple?.partner && statuses === undefined))) return;
+  const args = token && me ? [token, API_URL, me.id, JSON.stringify(couple ?? null), JSON.stringify(statuses ?? [])] : [null, null, null, null, null];
+  const key = JSON.stringify(args);
+  if (key === last) return;
+  last = key;
+  AndroidWidget.setState(...(args as [string | null, string | null, string | null, string | null, string | null]));
+}
+
 /** Обновить виджет. На iOS заодно планируем смену счётчика дней в ближайшие полуночи. */
 export async function syncWidget() {
+  if (Platform.OS === 'android') {
+    try {
+      syncAndroidWidget();
+    } catch {
+      // виджет не установлен или модуль недоступен: приложение работает дальше
+    }
+    return;
+  }
   try {
     const images = await moodImages();
     const now = new Date();
