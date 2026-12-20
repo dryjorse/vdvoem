@@ -38,6 +38,21 @@ export interface MessageDto {
   text: string;
   createdAt: string;
   readAt: string | null;
+  /** Когда текст последний раз меняли. */
+  editedAt: string | null;
+  /** Удалено отправителем: текст пустой, показываем «Сообщение удалено». */
+  deletedAt: string | null;
+  /** На какое сообщение это ответ. */
+  replyTo: MessageQuote | null;
+}
+
+/** Короткая цитата сообщения, на которое отвечают. */
+export interface MessageQuote {
+  id: string;
+  senderId: string;
+  /** Обрезано до 200 символов; пусто, если сообщение удалено. */
+  text: string;
+  deleted: boolean;
 }
 
 export interface MessagesPage {

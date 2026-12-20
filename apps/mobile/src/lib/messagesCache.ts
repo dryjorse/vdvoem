@@ -22,12 +22,23 @@ export function upsertMessage(m: LocalMessage) {
       items: p.items.map((x) => {
         if (!match(x)) return x;
         found = true;
-        return m;
+        // ✓✓ могло прийти раньше, чем ответ на отправку, — не теряем его.
+        return x.readAt && !m.readAt ? { ...m, readAt: x.readAt } : m;
       }),
     }));
     if (!found && pages[0]) pages[0] = { ...pages[0], items: [m, ...pages[0].items] };
     return { ...data, pages };
   });
+}
+
+/** Сообщение изменили или удалили: заменить его и цитаты на него в ответах. */
+export function applyUpdated(m: MessageDto) {
+  upsertMessage(m);
+  mapMessages((x) =>
+    x.replyTo?.id === m.id
+      ? { ...x, replyTo: { ...x.replyTo, text: m.deletedAt ? '' : m.text.slice(0, 200), deleted: !!m.deletedAt } }
+      : x,
+  );
 }
 
 /**

@@ -12,6 +12,7 @@ import type {
 } from './watch.js';
 import type { AnyGameDto, Stroke } from './games/index.js';
 
+export type ChatAck = { ok: true; message: MessageDto } | { ok: false; error: string };
 export type GameAck = { ok: true; game: AnyGameDto } | { ok: false; error: string };
 
 /** События сервер → клиент. */
@@ -20,6 +21,8 @@ export interface ServerToClientEvents {
   'couple:updated': (couple: CoupleDto) => void;
   'status:updated': (status: StatusDto) => void;
   'chat:message': (message: MessageDto) => void;
+  /** Сообщение изменено или удалено. */
+  'chat:updated': (message: MessageDto) => void;
   'chat:typing': (payload: { userId: string; typing: boolean }) => void;
   'chat:read': (payload: { userId: string; upTo: string }) => void;
   'presence:update': (payload: { userId: string; online: boolean }) => void;
@@ -42,8 +45,10 @@ export interface ServerToClientEvents {
 export interface ClientToServerEvents {
   'chat:send': (
     input: SendMessageInput,
-    ack: (res: { ok: true; message: MessageDto } | { ok: false; error: string }) => void,
+    ack: (res: ChatAck) => void,
   ) => void;
+  'chat:edit': (input: { id: string; text: string }, ack: (res: ChatAck) => void) => void;
+  'chat:delete': (input: { id: string }, ack: (res: ChatAck) => void) => void;
   'chat:typing': (typing: boolean) => void;
   /** id последнего прочитанного сообщения партнёра (или ISO-время). */
   'chat:read': (upTo: string) => void;

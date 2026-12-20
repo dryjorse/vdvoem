@@ -197,4 +197,53 @@ describe('Чат: прочтение и счётчик непрочитанны�
     const empty = await alinaPhone.timeout(3000).emitWithAck('watch:chat', { clientId: 'x', text: '   ' });
     expect(empty.ok).toBe(false);
   });
+
+  it('ответ, редактирование и удаление видны партнёру сразу и после перезагрузки', async () => {
+    const q = await say(alinaPhone, 'Во сколько кино?');
+    const updates = collect<MessageDto>(alinaPhone, 'chat:updated');
+    const incoming = collect<MessageDto>(alinaPhone, 'chat:message');
+
+    const r = await timurPhone.timeout(3000).emitWithAck('chat:send', { clientId: `r-${stamp}`, text: 'В восемь', replyToId: q.id });
+    expect(r.ok).toBe(true);
+    const reply = (r as { message: MessageDto }).message;
+    expect(reply.replyTo).toEqual({ id: q.id, senderId: alina.user.id, text: 'Во сколько кино?', deleted: false });
+
+    const e = await timurPhone.timeout(3000).emitWithAck('chat:edit', { id: reply.id, text: 'В девять' });
+    expect(e.ok && e.message.text).toBe('В девять');
+    expect(e.ok && e.message.editedAt).toBeTruthy();
+    // Чужое сообщение менять и удалять нельзя.
+    await http().patch(`/messages/${q.id}`).set(auth(timur)).send({ text: 'взлом' }).expect(403);
+    await http().delete(`/messages/${q.id}`).set(auth(timur)).expect(403);
+    await http().patch(`/messages/not-a-uuid`).set(auth(timur)).send({ text: 'x' }).expect(404);
+    await http().patch(`/messages/${reply.id}`).set(auth(timur)).send({ text: '   ' }).expect(400);
+
+    // Алина удаляет вопрос — у ответа цитата становится «удалено».
+    await http().delete(`/messages/${q.id}`).set(auth(alina)).expect(200);
+    await sleep(200);
+    expect(incoming.map((m) => m.id)).toEqual([reply.id]);
+    expect(updates.map((m) => [m.id, m.text, !!m.deletedAt])).toEqual([
+      [reply.id, 'В девять', false],
+      [q.id, '', true],
+    ]);
+    const page = (await http().get('/messages?limit=5').set(auth(timur)).expect(200)).body as MessagesPage;
+    const again = page.items.find((m) => m.id === reply.id)!;
+    expect(again.text).toBe('В девять');
+    expect(again.replyTo).toEqual({ id: q.id, senderId: alina.user.id, text: '', deleted: true });
+    const gone = page.items.find((m) => m.id === q.id)!;
+    expect(gone).toMatchObject({ text: '' });
+    expect(gone.deletedAt).toBeTruthy();
+    // Удалённое и отредактированное нельзя снова редактировать.
+    await http().patch(`/messages/${q.id}`).set(auth(alina)).send({ text: 'вернуть' }).expect(400);
+    // Ответ на сообщение чужой пары — ошибка.
+    const bad = await timurPhone.timeout(3000).emitWithAck('chat:send', { clientId: `b-${stamp}`, text: 'x', replyToId: '00000000-0000-4000-8000-000000000000' });
+    expect(bad.ok).toBe(false);
+  });
+
+  it('удалённое непрочитанное сообщение не висит в счётчике', async () => {
+    await http().post('/messages/read').set(auth(timur)).send({ upTo: new Date().toISOString() }).expect(200);
+    const m = await say(alinaPhone, 'ой, не тебе');
+    expect(await unread(timur)).toBe(1);
+    await alinaPhone.timeout(3000).emitWithAck('chat:delete', { id: m.id });
+    expect(await unread(timur)).toBe(0);
+  });
 });

@@ -12,7 +12,7 @@ import { API_URL } from './config';
 import { keys, queryClient } from './queryClient';
 import { useSession } from './session';
 import { useJustConnected } from './justConnected';
-import { applyRead, bumpUnread, hasMessage, refreshUnread, upsertMessage } from './messagesCache';
+import { applyRead, applyUpdated, bumpUnread, hasMessage, refreshUnread, upsertMessage } from './messagesCache';
 import { emitReaction } from './watchBus';
 import { receiveWatchChat } from './watchChat';
 import { applyWatchState, syncClock } from './watchState';
@@ -77,6 +77,11 @@ export function useRealtime() {
       if (incoming && !m.readAt && !hasMessage(m)) bumpUnread(1);
       upsertMessage(m);
       if (incoming) useLive.setState({ partnerTyping: false });
+    });
+    s.on('chat:updated', (m: MessageDto) => {
+      applyUpdated(m);
+      // Партнёр удалил сообщение, которое я ещё не прочитал.
+      if (m.deletedAt && m.senderId !== myId && !m.readAt) void refreshUnread();
     });
     s.on('chat:typing', ({ typing }) => {
       clearTimeout(typingTimer);

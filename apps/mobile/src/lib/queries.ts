@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
-import type { CoupleDto, SetStatusInput, StatusDto } from '@vdvoem/shared';
+import type { CoupleDto, MessageDto, MessageQuote, SetStatusInput, StatusDto } from '@vdvoem/shared';
 import { api } from './api';
-import { applyRead, clearUnread, refreshUnread, upsertMessage, type LocalMessage } from './messagesCache';
+import { applyRead, applyUpdated, clearUnread, refreshUnread, upsertMessage, type LocalMessage } from './messagesCache';
 import { keys, queryClient } from './queryClient';
 import { getSocket } from './realtime';
 import { useClock } from './watchBus';
@@ -54,8 +54,10 @@ const newClientId = () => `${Date.now().toString(36)}-${Math.random().toString(3
 export function useSendMessage() {
   const me = useSession((s) => s.me);
   const couple = usePaired();
-  return async (text: string, retryOf?: LocalMessage) => {
+  return async (text: string, opts: { replyTo?: MessageQuote | null; retryOf?: LocalMessage } = {}) => {
     if (!me || !couple) return;
+    const { retryOf } = opts;
+    const replyTo = opts.replyTo ?? retryOf?.replyTo ?? null;
     const clientId = retryOf?.clientId ?? newClientId();
     const draft: LocalMessage = {
       id: retryOf?.id ?? `local-${clientId}`,
@@ -65,22 +67,66 @@ export function useSendMessage() {
       text,
       createdAt: retryOf?.createdAt ?? new Date().toISOString(),
       readAt: null,
+      editedAt: null,
+      deletedAt: null,
+      replyTo,
       pending: true,
     };
     upsertMessage(draft);
+    const input = { clientId, text, ...(replyTo ? { replyToId: replyTo.id } : null) };
     try {
       const s = getSocket();
       const saved = s?.connected
-        ? await s.timeout(8000).emitWithAck('chat:send', { clientId, text }).then((r) => {
+        ? await s.timeout(8000).emitWithAck('chat:send', input).then((r) => {
             if (!r.ok) throw new Error(r.error);
             return r.message;
           })
-        : await api.sendMessage({ clientId, text });
+        : await api.sendMessage(input);
       upsertMessage(saved);
     } catch {
       upsertMessage({ ...draft, pending: false, failed: true });
     }
   };
+}
+
+/** Изменить свой текст. Показываем сразу; при ошибке возвращаем как было. */
+export async function editMessage(m: MessageDto, text: string): Promise<boolean> {
+  const t = text.trim();
+  if (!t || t === m.text) return true;
+  applyUpdated({ ...m, text: t, editedAt: new Date().toISOString() });
+  try {
+    const s = getSocket();
+    const saved = s?.connected
+      ? await s.timeout(8000).emitWithAck('chat:edit', { id: m.id, text: t }).then((r) => {
+          if (!r.ok) throw new Error(r.error);
+          return r.message;
+        })
+      : await api.editMessage(m.id, t);
+    applyUpdated(saved);
+    return true;
+  } catch {
+    applyUpdated(m);
+    return false;
+  }
+}
+
+/** Удалить своё сообщение у обоих. */
+export async function deleteMessage(m: MessageDto): Promise<boolean> {
+  applyUpdated({ ...m, text: '', deletedAt: new Date().toISOString() });
+  try {
+    const s = getSocket();
+    const saved = s?.connected
+      ? await s.timeout(8000).emitWithAck('chat:delete', { id: m.id }).then((r) => {
+          if (!r.ok) throw new Error(r.error);
+          return r.message;
+        })
+      : await api.deleteMessage(m.id);
+    applyUpdated(saved);
+    return true;
+  } catch {
+    applyUpdated(m);
+    return false;
+  }
 }
 
 /**

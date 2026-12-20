@@ -8,6 +8,7 @@ import {
 import type { Socket } from 'socket.io';
 import {
   REACTIONS,
+  EditMessageSchema,
   SendMessageSchema,
   StrokeSchema,
   WatchChatSendSchema,
@@ -95,6 +96,25 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
         ack?.({ ok: true, message });
       } catch (e) {
         this.log.warn(`chat:send failed: ${(e as Error).message}`);
+        ack?.({ ok: false, error: (e as Error).message });
+      }
+    });
+
+    socket.on('chat:edit', async (raw, ack) => {
+      const parsed = EditMessageSchema.safeParse(raw);
+      if (!parsed.success || typeof raw?.id !== 'string') return ack?.({ ok: false, error: 'Некорректное сообщение' });
+      try {
+        ack?.({ ok: true, message: await this.chat.edit(userId, raw.id, parsed.data) });
+      } catch (e) {
+        ack?.({ ok: false, error: (e as Error).message });
+      }
+    });
+
+    socket.on('chat:delete', async (raw, ack) => {
+      if (typeof raw?.id !== 'string') return ack?.({ ok: false, error: 'Некорректное сообщение' });
+      try {
+        ack?.({ ok: true, message: await this.chat.remove(userId, raw.id) });
+      } catch (e) {
         ack?.({ ok: false, error: (e as Error).message });
       }
     });
