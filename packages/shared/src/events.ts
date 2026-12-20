@@ -35,6 +35,7 @@ export interface ClientToServerEvents {
     ack: (res: { ok: true; message: MessageDto } | { ok: false; error: string }) => void,
   ) => void;
   'chat:typing': (typing: boolean) => void;
+  /** id последнего прочитанного сообщения партнёра (или ISO-время). */
   'chat:read': (upTo: string) => void;
   'watch:ready': (ready: boolean) => void;
   'watch:control': (input: WatchControlInput, ack?: (res: WatchControlAck) => void) => void;

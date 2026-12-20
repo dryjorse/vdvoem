@@ -144,7 +144,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     });
 
     socket.on('chat:read', async (upTo) => {
-      if (typeof upTo !== 'string' || Number.isNaN(Date.parse(upTo))) return;
+      if (typeof upTo !== 'string' || upTo.length > 64) return;
       await this.chat.markRead(userId, upTo).catch(() => undefined);
     });
   }

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, isNull, lt, lte, ne } from 'drizzle-orm';
+import { and, count, desc, eq, isNull, lt, lte, ne } from 'drizzle-orm';
 import type { MessageDto, MessagesPage, SendMessageInput } from '@vdvoem/shared';
 import { DB, type Db } from '../db/db.module.js';
 import { messages, type Message } from '../db/schema.js';
@@ -60,9 +60,35 @@ export class ChatService {
     return dto;
   }
 
-  /** Отметить сообщения партнёра прочитанными до времени upTo включительно. */
-  async markRead(userId: string, upTo: string): Promise<void> {
+  /** Сколько сообщений партнёра я ещё не прочитал (по всей истории, а не только загруженной). */
+  async unreadCount(userId: string): Promise<number> {
+    const couple = await this.couples.findActive(userId);
+    if (!couple) return 0;
+    const [row] = await this.db
+      .select({ n: count() })
+      .from(messages)
+      .where(and(eq(messages.coupleId, couple.id), ne(messages.senderId, userId), isNull(messages.readAt)));
+    return Number(row?.n ?? 0);
+  }
+
+  /**
+   * Отметить прочитанными сообщения партнёра до указанного включительно.
+   * `upTo` — id сообщения (предпочтительно) или ISO-время. Событие получают оба:
+   * партнёр видит ✓✓, а мои другие устройства и экраны гасят счётчик.
+   */
+  async markRead(userId: string, upTo: string): Promise<{ upTo: string } | null> {
     const couple = await this.couples.requireActive(userId);
+    let until: Date;
+    if (UUID.test(upTo)) {
+      const ref = await this.db.query.messages.findFirst({
+        where: and(eq(messages.id, upTo), eq(messages.coupleId, couple.id)),
+      });
+      if (!ref) return null;
+      until = ref.createdAt;
+    } else {
+      until = new Date(upTo);
+      if (Number.isNaN(until.getTime())) return null;
+    }
     await this.db
       .update(messages)
       .set({ readAt: new Date() })
@@ -71,9 +97,13 @@ export class ChatService {
           eq(messages.coupleId, couple.id),
           ne(messages.senderId, userId),
           isNull(messages.readAt),
-          lte(messages.createdAt, new Date(upTo)),
+          lte(messages.createdAt, until),
         ),
       );
-    this.rt.toCouple(couple.id, 'chat:read', { userId, upTo });
+    const payload = { userId, upTo: until.toISOString() };
+    this.rt.toCouple(couple.id, 'chat:read', payload);
+    return payload;
   }
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

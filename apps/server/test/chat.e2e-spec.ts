@@ -1,0 +1,136 @@
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { io, type Socket } from 'socket.io-client';
+import type { AuthResponse, CoupleDto, MessageDto, MessagesPage } from '@vdvoem/shared';
+import { AppModule } from '../src/app.module.js';
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Чат пары через настоящий сервер: два человека, у Тимура два устройства.
+ * Проверяем то, на что жаловались: счётчик непрочитанных должен гаснуть везде.
+ */
+describe('Чат: прочтение и счётчик непрочитанных', () => {
+  let app: INestApplication;
+  let url: string;
+  const sockets: Socket[] = [];
+  const stamp = Date.now();
+  const http = () => request(app.getHttpServer());
+  const auth = (a: AuthResponse) => ({ Authorization: `Bearer ${a.token}` });
+  let timur: AuthResponse;
+  let alina: AuthResponse;
+  let timurPhone: Socket;
+  let timurTablet: Socket;
+  let alinaPhone: Socket;
+
+  function connect(token: string): Promise<Socket> {
+    return new Promise((resolve, reject) => {
+      const s = io(url, { auth: { token }, transports: ['websocket'], reconnection: false });
+      sockets.push(s);
+      s.on('connect', () => resolve(s));
+      s.on('connect_error', reject);
+    });
+  }
+  /** Все события `event`, пришедшие на сокет с момента вызова. */
+  function collect<T>(s: Socket, event: string): T[] {
+    const got: T[] = [];
+    s.on(event, (p: T) => got.push(p));
+    return got;
+  }
+  const unread = async (a: AuthResponse) =>
+    ((await http().get('/messages/unread').set(auth(a)).expect(200)).body as { count: number }).count;
+  async function say(s: Socket, text: string): Promise<MessageDto> {
+    const res = await s.timeout(3000).emitWithAck('chat:send', { clientId: `${text}-${Math.random()}`, text });
+    if (!res.ok) throw new Error(res.error);
+    return res.message as MessageDto;
+  }
+
+  beforeAll(async () => {
+    const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = mod.createNestApplication();
+    await app.listen(0);
+    url = (await app.getUrl()).replace('[::1]', 'localhost');
+    const reg = async (login: string) =>
+      (await http().post('/auth/register').send({ email: `${login}.c${stamp}@test.dev`, password: 'secret123', name: login }).expect(201))
+        .body as AuthResponse;
+    timur = await reg('timur');
+    alina = await reg('alina');
+    const invite = (await http().post('/couple/invite').set(auth(timur)).expect(200)).body as CoupleDto;
+    await http().post('/couple/join').set(auth(alina)).send({ code: invite.inviteCode }).expect(200);
+    timurPhone = await connect(timur.token);
+    timurTablet = await connect(timur.token);
+    alinaPhone = await connect(alina.token);
+  });
+
+  afterAll(async () => {
+    sockets.forEach((s) => s.disconnect());
+    await app.close();
+  });
+
+  it('счётчик считает всю историю и гаснет после прочтения на всех устройствах', async () => {
+    expect(await unread(timur)).toBe(0);
+    // Пачка подряд: сообщения в одну миллисекунду и с разными микросекундами.
+    const sent: MessageDto[] = [];
+    for (let i = 0; i < 45; i++) sent.push(await say(alinaPhone, `привет ${i}`));
+    expect(await unread(timur)).toBe(45);
+    expect(await unread(alina)).toBe(0);
+
+    const tabletReads = collect<{ userId: string; upTo: string }>(timurTablet, 'chat:read');
+    const alinaReads = collect<{ userId: string; upTo: string }>(alinaPhone, 'chat:read');
+    // Телефон открыл чат и отметил по id самого нового сообщения.
+    timurPhone.emit('chat:read', sent[sent.length - 1].id);
+    await sleep(300);
+
+    expect(await unread(timur)).toBe(0);
+    // Планшет Тимура узнаёт, что он сам прочитал: так гаснет бейдж на других экранах.
+    expect(tabletReads).toEqual([{ userId: timur.user.id, upTo: sent[sent.length - 1].createdAt }]);
+    // Алина видит ✓✓ на всех своих сообщениях, включая самое последнее.
+    expect(alinaReads).toHaveLength(1);
+    const page = (await http().get('/messages?limit=100').set(auth(alina)).expect(200)).body as MessagesPage;
+    const mine = page.items.filter((m) => m.senderId === alina.user.id);
+    expect(mine).toHaveLength(45);
+    expect(mine.every((m) => m.readAt && m.createdAt <= alinaReads[0].upTo)).toBe(true);
+  });
+
+  it('прочтение до середины оставляет более новые непрочитанными; REST-запасной путь работает', async () => {
+    const a = await say(alinaPhone, 'раз');
+    await say(alinaPhone, 'два');
+    const c = await say(alinaPhone, 'три');
+    expect(await unread(timur)).toBe(3);
+
+    await http().post('/messages/read').set(auth(timur)).send({ upTo: a.id }).expect(200);
+    expect(await unread(timur)).toBe(2);
+    // Старый клиент присылает время, а не id — тоже работает.
+    await http().post('/messages/read').set(auth(timur)).send({ upTo: c.createdAt }).expect(200);
+    expect(await unread(timur)).toBe(0);
+  });
+
+  it('свои сообщения не попадают в мой счётчик, чужой id не помечает ничего', async () => {
+    await say(timurPhone, 'я сам');
+    expect(await unread(timur)).toBe(0);
+    expect(await unread(alina)).toBe(1);
+    const res = await http()
+      .post('/messages/read')
+      .set(auth(alina))
+      .send({ upTo: '00000000-0000-4000-8000-000000000000' })
+      .expect(200);
+    expect(res.body).toEqual({ upTo: null });
+    expect(await unread(alina)).toBe(1);
+    await http().post('/messages/read').set(auth(alina)).send({ upTo: '' }).expect(400);
+    await http().get('/messages/unread').expect(401);
+  });
+
+  it('пагинация не теряет сообщения на границе страниц', async () => {
+    const all: MessageDto[] = [];
+    let before: string | null = null;
+    do {
+      const q: string = before ? `?limit=7&before=${encodeURIComponent(before)}` : '?limit=7';
+      const page = (await http().get(`/messages${q}`).set(auth(timur)).expect(200)).body as MessagesPage;
+      all.push(...page.items);
+      before = page.nextBefore;
+    } while (before);
+    expect(all).toHaveLength(45 + 3 + 1);
+    expect(new Set(all.map((m) => m.id)).size).toBe(all.length);
+  });
+});
