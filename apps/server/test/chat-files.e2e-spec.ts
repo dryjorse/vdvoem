@@ -57,7 +57,7 @@ describe('Чат: фото, голосовые и файлы', () => {
     await pair(eve, bob);
     alinaPhone = io(url, { auth: { token: alina.token }, transports: ['websocket'], reconnection: false });
     sockets.push(alinaPhone);
-    await new Promise((r) => alinaPhone.on('connect', r));
+    await new Promise<void>((r) => alinaPhone.on('connect', () => r()));
   });
 
   afterAll(async () => {

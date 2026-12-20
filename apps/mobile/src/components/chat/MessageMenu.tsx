@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, Share, View } from 'react-native';
 import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { MessageDto } from '@vdvoem/shared';
+import { attachmentLabel, type ChatAttachment, type MessageDto } from '@vdvoem/shared';
 import { colors, fonts } from '../../theme';
 import { IconCopy, IconEdit, IconReply, IconShare, IconTrash } from '../icons';
 import { Text } from '../text';
@@ -17,6 +17,7 @@ interface Props {
   onClose: () => void;
   onAction: (a: MenuAction, m: MessageDto) => void;
   onToast: (text: string) => void;
+  onShareFile: (a: ChatAttachment) => void;
 }
 
 function Row({ label, Icon, danger, onPress }: { label: string; Icon: typeof IconReply; danger?: boolean; onPress: () => void }) {
@@ -41,7 +42,7 @@ function Row({ label, Icon, danger, onPress }: { label: string; Icon: typeof Ico
 }
 
 /** Действия с сообщением по долгому нажатию. Удаление подтверждается здесь же, без системного окна. */
-export function MessageMenu({ m, mine, onClose, onAction, onToast }: Props) {
+export function MessageMenu({ m, mine, onClose, onAction, onToast, onShareFile }: Props) {
   const insets = useSafeAreaInsets();
   const [confirm, setConfirm] = useState(false);
   useEffect(() => {
@@ -57,7 +58,10 @@ export function MessageMenu({ m, mine, onClose, onAction, onToast }: Props) {
 
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <Animated.View entering={FadeIn.duration(150)} style={{ flex: 1, backgroundColor: 'rgba(43,18,48,0.45)', justifyContent: 'flex-end' }}>
+      <Animated.View
+        entering={FadeIn.duration(150)}
+        style={{ flex: 1, backgroundColor: 'rgba(43,18,48,0.45)', justifyContent: 'flex-end' }}
+      >
         <Pressable accessibilityLabel="Закрыть" style={{ flex: 1 }} onPress={onClose} />
         <Animated.View
           entering={SlideInDown.springify().damping(20)}
@@ -84,7 +88,7 @@ export function MessageMenu({ m, mine, onClose, onAction, onToast }: Props) {
             }}
           >
             <Text numberOfLines={3} style={{ fontFamily: fonts.semibold, fontSize: 14, color: mine ? '#FFFFFF' : colors.text }}>
-              {m.text}
+              {[m.attachment ? attachmentLabel(m.attachment) : '', m.text].filter(Boolean).join(' · ')}
             </Text>
           </View>
           {confirm ? (
@@ -97,14 +101,28 @@ export function MessageMenu({ m, mine, onClose, onAction, onToast }: Props) {
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => setConfirm(false)}
-                  style={{ flex: 1, minHeight: 48, borderRadius: 16, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' }}
+                  style={{
+                    flex: 1,
+                    minHeight: 48,
+                    borderRadius: 16,
+                    backgroundColor: colors.soft,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
                 >
                   <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: colors.text }}>Отмена</Text>
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => act('delete')}
-                  style={{ flex: 1, minHeight: 48, borderRadius: 16, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}
+                  style={{
+                    flex: 1,
+                    minHeight: 48,
+                    borderRadius: 16,
+                    backgroundColor: colors.accent,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
                 >
                   <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: '#FFFFFF' }}>Удалить</Text>
                 </Pressable>
@@ -113,26 +131,36 @@ export function MessageMenu({ m, mine, onClose, onAction, onToast }: Props) {
           ) : (
             <>
               <Row label="Ответить" Icon={IconReply} onPress={() => act('reply')} />
-              <Row
-                label="Копировать"
-                Icon={IconCopy}
-                onPress={() => {
-                  onClose();
-                  Clipboard.setStringAsync(m.text).then(() => onToast('Скопировано'), () => undefined);
-                }}
-              />
+              {!!m.text && (
+                <Row
+                  label="Копировать"
+                  Icon={IconCopy}
+                  onPress={() => {
+                    onClose();
+                    Clipboard.setStringAsync(m.text).then(
+                      () => onToast('Скопировано'),
+                      () => undefined,
+                    );
+                  }}
+                />
+              )}
               <Row
                 label="Переслать"
                 Icon={IconShare}
                 onPress={() => {
                   onClose();
+                  // Файл пересылаем файлом (скачивается и открывается системное меню).
+                  if (m.attachment) return onShareFile(m.attachment);
                   // Системное меню «Поделиться»: в другой мессенджер, заметки, почту.
                   if (Platform.OS === 'web' && !(navigator as { share?: unknown }).share) {
-                    Clipboard.setStringAsync(m.text).then(() => onToast('Скопировано — вставьте, куда нужно'), () => undefined);
+                    Clipboard.setStringAsync(m.text).then(
+                      () => onToast('Скопировано — вставьте, куда нужно'),
+                      () => undefined,
+                    );
                   } else Share.share({ message: m.text }).catch(() => undefined);
                 }}
               />
-              {mine && <Row label="Изменить" Icon={IconEdit} onPress={() => act('edit')} />}
+              {mine && !!m.text && <Row label="Изменить" Icon={IconEdit} onPress={() => act('edit')} />}
               {mine && <Row label="Удалить" Icon={IconTrash} danger onPress={() => setConfirm(true)} />}
             </>
           )}
