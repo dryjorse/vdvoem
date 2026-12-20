@@ -98,13 +98,18 @@ class WidgetRefreshWorker(context: Context, params: WorkerParameters) : Coroutin
       throw e
     } catch (_: Unauthorized) {
       // Токен истёк (живёт 30 дней): виджет просит войти, приложение при входе передаст новый.
-      synchronized(WidgetStore.lock) {
-        if (WidgetStore.session(context) == session) {
+      val signedOut = synchronized(WidgetStore.lock) {
+        val same = WidgetStore.session(context) == session
+        if (same) {
           WidgetStore.saveSession(context, null)
           WidgetStore.saveData(context, WidgetData.SIGNED_OUT)
-          WidgetSync.cancel(context)
         }
+        same
       }
+      // Перерисовать до cancel(): он может остановить этот же воркер, и finally ничего не сделает.
+      WidgetStore.setRefreshing(context, false)
+      WidgetRenderer.updateAll(context)
+      if (signedOut) WidgetSync.cancel(context)
       Result.success()
     } catch (_: Exception) {
       // Нет сети или сервер просыпается (бесплатный Render засыпает): старые данные остаются.

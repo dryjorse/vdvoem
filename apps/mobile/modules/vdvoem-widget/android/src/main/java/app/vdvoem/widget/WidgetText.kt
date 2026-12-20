@@ -44,7 +44,8 @@ internal object WidgetText {
   /** Высота одной строки в dp: по ней виджет решает, сколько строк влезет. */
   fun lineHeightDp(context: Context, font: Font, sizeDp: Float): Float {
     val p = paint(context, font, sizeDp, 0)
-    return (p.fontMetrics.descent - p.fontMetrics.ascent) / context.resources.displayMetrics.density
+    // +2dp: поле по 1dp сверху и снизу у каждой картинки с текстом (см. render).
+    return (p.fontMetrics.descent - p.fontMetrics.ascent) / context.resources.displayMetrics.density + 2f
   }
 
   /**

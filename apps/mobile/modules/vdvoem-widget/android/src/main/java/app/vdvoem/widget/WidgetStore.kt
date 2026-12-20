@@ -138,6 +138,8 @@ internal object WidgetStore {
   }
 
   fun saveSession(context: Context, session: Session?) = synchronized(lock) {
+    // Ранние тестовые сборки клали токен в prefs (они попадают в резервную копию): убираем.
+    prefs(context).edit().remove("token").remove("apiUrl").remove("meId").apply()
     val file = sessionFile(context)
     if (session == null) {
       file.delete()
