@@ -1,10 +1,11 @@
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import * as NavigationBar from 'expo-navigation-bar';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Platform, Pressable, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/text';
 import { Curtain } from '../components/watch/Curtain';
 import { MiniChat } from '../components/watch/MiniChat';
@@ -38,6 +39,12 @@ const lock = (o: ScreenOrientation.OrientationLock) => {
   ScreenOrientation.lockAsync(o).catch(() => undefined);
 };
 
+/** Нижняя панель Android (кнопки или полоска жестов): в полном экране прячем, свайп от края вернёт её. */
+const navBar = (visible: boolean) => {
+  if (Platform.OS !== 'android') return;
+  NavigationBar.setVisibilityAsync(visible ? 'visible' : 'hidden').catch(() => undefined);
+};
+
 /** Полноэкранный режим: поворачиваем в ландшафт, прячем всё, кроме видео и панели. */
 function useFullscreen() {
   const [fs, setFs] = useState(false);
@@ -45,11 +52,14 @@ function useFullscreen() {
   useEffect(() => {
     if (fs) lock(ScreenOrientation.OrientationLock.LANDSCAPE);
     else if (was.current) lock(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+    if (fs || was.current) navBar(!fs);
     was.current = fs;
   }, [fs]);
-  // Уходим с плеера — возвращаем телефон в портрет.
+  // Уходим с плеера — возвращаем телефон в портрет и системные кнопки.
   useEffect(() => () => {
-    if (was.current) lock(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+    if (!was.current) return;
+    lock(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+    navBar(true);
   }, []);
   // Системная «Назад» в полном экране сначала выходит из него.
   useEffect(() => {
@@ -74,17 +84,18 @@ export default function Player() {
   const insets = useSafeAreaInsets();
   const [fs, setFs] = useFullscreen();
 
-  const introLeft = session ? session.anchorAt - (Date.now() + useClock.getState().offset) : 0;
-  const [introDone, setIntroDone] = useState(introLeft <= 0);
   // Старт фильма привязан к серверному времени, а не к концу анимации занавеса.
+  // Считаем прямо при отрисовке, чтобы ни на кадр не показать видео раньше занавеса.
+  const introKey = session ? `${session.id}:${session.anchorAt}` : '';
+  const [doneKey, setDoneKey] = useState('');
+  const introDone = !session || doneKey === introKey || session.anchorAt <= Date.now() + useClock.getState().offset;
   useEffect(() => {
     if (!session) return;
     const left = session.anchorAt - (Date.now() + useClock.getState().offset);
-    if (left <= 0) return setIntroDone(true);
-    setIntroDone(false);
-    const id = setTimeout(() => setIntroDone(true), left);
+    const key = introKey;
+    const id = setTimeout(() => setDoneKey(key), Math.max(0, left));
     return () => clearTimeout(id);
-  }, [session?.id, session?.anchorAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [introKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const full = session?.sync === 'full';
   const isAudio = session?.provider === 'audio';
@@ -118,8 +129,6 @@ export default function Player() {
   const title = session.title || (isAudio ? 'Слушаем вместе' : 'Смотрим вместе');
   // Сервисы без управления (Vimeo, Rutube…) запускаем ровно в момент старта, чтобы у обоих видео пошло одновременно.
   const surface = full || introDone ? <VideoSurface ref={handle} session={session} onSample={onSample} /> : <View style={{ flex: 1, backgroundColor: '#000' }} />;
-  // В окне «картинка в картинке» показываем только видео.
-  if (inPip) return <View style={{ flex: 1, backgroundColor: '#000' }}>{surface}</View>;
 
   const curtain = !introDone && (
     <Curtain
@@ -132,103 +141,99 @@ export default function Player() {
     />
   );
 
-  if (fs && canFullscreen) {
-    return (
-      <View style={{ flex: 1, backgroundColor: '#000' }}>
-        <StatusBar hidden style="light" />
-        {surface}
-        <ReactionLayer />
-        <View style={{ position: 'absolute', top: 0, bottom: 0, left: insets.left, right: insets.right }}>
-          <PlayerOverlay
-            control={control}
-            fullscreen
-            top={
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <PartnerPill name={partnerName} online={online} playing={playing} />
-                <Text numberOfLines={1} style={{ flex: 1, textAlign: 'center', fontFamily: fonts.display, fontSize: 15, color: '#FFFFFF' }}>
-                  {title}
-                </Text>
-                <GlassButton label="Выйти из полноэкранного режима" onPress={() => setFs(false)}>
-                  <IconShrink />
-                </GlassButton>
-              </View>
-            }
-            bottomBelow={<ReactionBar compact />}
-          />
-        </View>
-        {curtain}
-      </View>
-    );
-  }
-
+  // В окне «картинка в картинке» — только видео, без панели; в полном экране — видео и панель.
+  const big = (fs && canFullscreen) || inPip;
+  // Одно и то же дерево в обоих режимах: видео не пересоздаётся (иначе плеер грузится заново и мигает).
   return (
-    <View style={{ flex: 1, backgroundColor: DARK }}>
-      <StatusBar style="light" />
-      <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 }}>
-          <GlassButton label="Свернуть плеер" size={40} onPress={() => router.back()} style={{ backgroundColor: 'rgba(255,255,255,0.1)' }}>
-            <IconDown />
-          </GlassButton>
-          <View style={{ flex: 1 }}>
-            <Text numberOfLines={1} style={{ fontFamily: fonts.display, fontSize: 15, color: '#FFFFFF' }}>
-              {title}
-            </Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 }}>
-              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: online ? '#5EE09A' : 'rgba(255,255,255,0.4)' }} />
-              <Text numberOfLines={1} style={{ fontFamily: fonts.semibold, fontSize: 12, color: online ? '#9BEBC0' : 'rgba(255,255,255,0.6)' }}>
-                {partnerName} {online ? (isAudio ? 'слушает с вами' : 'смотрит с вами') : 'не в сети'}
-              </Text>
-            </View>
-          </View>
-          {canPip && (
-            <GlassButton label="Картинка в картинке" size={40} onPress={enterPip} style={{ backgroundColor: 'rgba(255,255,255,0.1)' }}>
-              <IconPip />
+    <View style={{ flex: 1, backgroundColor: big ? '#000' : DARK }}>
+      <StatusBar hidden={big} style="light" />
+      <View style={{ flex: 1, paddingTop: big ? 0 : insets.top, paddingBottom: big ? 0 : insets.bottom }}>
+        {!big && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 }}>
+            <GlassButton label="Свернуть плеер" size={40} onPress={() => router.back()} style={{ backgroundColor: 'rgba(255,255,255,0.1)' }}>
+              <IconDown />
             </GlassButton>
-          )}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Завершить просмотр для обоих"
-            onPress={() => end.mutate()}
-            hitSlop={6}
-            style={({ pressed }) => ({ minHeight: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center', backgroundColor: pressed ? 'rgba(255,143,168,0.3)' : 'rgba(255,143,168,0.16)' })}
-          >
-            <Text style={{ fontFamily: fonts.extrabold, fontSize: 13, color: '#FFB3C4' }}>Завершить</Text>
-          </Pressable>
-        </View>
+            <View style={{ flex: 1 }}>
+              <Text numberOfLines={1} style={{ fontFamily: fonts.display, fontSize: 15, color: '#FFFFFF' }}>
+                {title}
+              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 }}>
+                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: online ? '#5EE09A' : 'rgba(255,255,255,0.4)' }} />
+                <Text numberOfLines={1} style={{ fontFamily: fonts.semibold, fontSize: 12, color: online ? '#9BEBC0' : 'rgba(255,255,255,0.6)' }}>
+                  {partnerName} {online ? (isAudio ? 'слушает с вами' : 'смотрит с вами') : 'не в сети'}
+                </Text>
+              </View>
+            </View>
+            {canPip && (
+              <GlassButton label="Картинка в картинке" size={40} onPress={enterPip} style={{ backgroundColor: 'rgba(255,255,255,0.1)' }}>
+                <IconPip />
+              </GlassButton>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Завершить просмотр для обоих"
+              onPress={() => end.mutate()}
+              hitSlop={6}
+              style={({ pressed }) => ({ minHeight: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center', backgroundColor: pressed ? 'rgba(255,143,168,0.3)' : 'rgba(255,143,168,0.16)' })}
+            >
+              <Text style={{ fontFamily: fonts.extrabold, fontSize: 13, color: '#FFB3C4' }}>Завершить</Text>
+            </Pressable>
+          </View>
+        )}
 
-        <View style={{ width: '100%', aspectRatio: isAudio ? 16 / 10 : 16 / 9, backgroundColor: '#000' }}>
+        <View style={big ? { flex: 1 } : { width: '100%', aspectRatio: isAudio ? 16 / 10 : 16 / 9, backgroundColor: '#000' }}>
           {surface}
-          <ReactionLayer />
+          {!inPip && <ReactionLayer />}
           {/* Касания по видео (и по YouTube тоже) — в нашу панель: пауза и перемотка общие. */}
-          {full && !isAudio && (
-            <PlayerOverlay
-              control={control}
-              fullscreen={false}
-              bottomRight={
-                canFullscreen ? (
-                  <GlassButton label="Во весь экран" size={36} onPress={() => setFs(true)} style={{ backgroundColor: 'transparent' }}>
-                    <IconExpand />
-                  </GlassButton>
-                ) : undefined
-              }
-            />
+          {full && !isAudio && !inPip && (
+            <View style={big ? { position: 'absolute', top: 0, left: insets.left, right: insets.right, bottom: insets.bottom } : { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+              <PlayerOverlay
+                key={big ? 'fs' : 'inline'}
+                control={control}
+                fullscreen={big}
+                top={
+                  big ? (
+                    <View style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                      {/* Название по центру экрана, независимо от ширины плашки слева */}
+                      <View pointerEvents="none" style={{ position: 'absolute', left: 120, right: 120, alignItems: 'center' }}>
+                        <Text numberOfLines={1} style={{ fontFamily: fonts.display, fontSize: 15, color: '#FFFFFF' }}>
+                          {title}
+                        </Text>
+                      </View>
+                      <PartnerPill name={partnerName} online={online} playing={playing} />
+                      <GlassButton label="Выйти из полноэкранного режима" onPress={() => setFs(false)}>
+                        <IconShrink />
+                      </GlassButton>
+                    </View>
+                  ) : undefined
+                }
+                bottomRight={
+                  !big && canFullscreen ? (
+                    <GlassButton label="Во весь экран" size={36} onPress={() => setFs(true)} style={{ backgroundColor: 'transparent' }}>
+                      <IconExpand />
+                    </GlassButton>
+                  ) : undefined
+                }
+                bottomBelow={big ? <ReactionBar compact /> : undefined}
+              />
+            </View>
           )}
         </View>
 
-        {isAudio && full && (
+        {!big && isAudio && full && (
           <View style={{ height: 132 }}>
             <PlayerOverlay control={control} fullscreen={false} pinned bare />
           </View>
         )}
-        {!full && <NoControlNote />}
-
-        <View style={{ paddingVertical: 12 }}>
-          <ReactionBar />
-        </View>
-
-        <MiniChat placeholder={isAudio ? 'Комментарий к треку' : 'Комментарий к фильму'} />
-      </SafeAreaView>
-      {curtain}
+        {!big && !full && <NoControlNote />}
+        {!big && (
+          <View style={{ paddingVertical: 12 }}>
+            <ReactionBar />
+          </View>
+        )}
+        {!big && <MiniChat placeholder={isAudio ? 'Комментарий к треку' : 'Комментарий к фильму'} />}
+      </View>
+      {!inPip && curtain}
     </View>
   );
 }

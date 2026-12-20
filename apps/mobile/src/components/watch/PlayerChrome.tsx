@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -108,6 +108,16 @@ export function GlassButton({
   );
 }
 
+function useScreenReader() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    AccessibilityInfo.isScreenReaderEnabled().then(setOn).catch(() => undefined);
+    const sub = AccessibilityInfo.addEventListener('screenReaderChanged', setOn);
+    return () => sub.remove();
+  }, []);
+  return on;
+}
+
 /* ---------- Отложенная позиция после перемотки ---------- */
 
 /**
@@ -134,14 +144,17 @@ const Scrubber = memo(function Scrubber({
   duration,
   onSeek,
   onActivity,
+  drag,
+  setDrag,
 }: {
   time: number;
   duration: number;
   onSeek: (t: number) => void;
   onActivity: () => void;
+  drag: number | null;
+  setDrag: (t: number | null) => void;
 }) {
   const [w, setW] = useState(0);
-  const [drag, setDrag] = useState<number | null>(null);
   const grow = useSharedValue(0);
   const can = duration > 0 && w > 0;
   const at = (x: number) => Math.max(0, Math.min(1, x / w)) * duration;
@@ -170,12 +183,12 @@ const Scrubber = memo(function Scrubber({
       });
     return pan;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [can, w, duration, onSeek, onActivity]);
+  }, [can, w, duration, onSeek, onActivity, setDrag]);
 
   const shown = drag ?? time;
   const pct = duration > 0 ? Math.min(1, shown / duration) : 0;
   const knob = useAnimatedStyle(() => ({ transform: [{ scale: 1 + grow.value * 0.45 }] }));
-  const track = useAnimatedStyle(() => ({ height: 4 + grow.value * 2, marginTop: -grow.value }));
+  const track = useAnimatedStyle(() => ({ transform: [{ scaleY: 1 + grow.value * 0.6 }] }));
 
   return (
     <GestureDetector gesture={gesture}>
@@ -189,7 +202,7 @@ const Scrubber = memo(function Scrubber({
         onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)}
         style={{ height: 28, justifyContent: 'center' }}
       >
-        <Animated.View style={[{ borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.28)', overflow: 'hidden' }, track]}>
+        <Animated.View style={[{ height: 4, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.28)', overflow: 'hidden' }, track]}>
           <LinearGradient colors={[colors.coral, '#FF7AA8']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ width: `${pct * 100}%`, height: '100%' }} />
         </Animated.View>
         {can && (
@@ -309,12 +322,18 @@ export function PlayerOverlay({
 }) {
   const { time, duration, playing, mark } = useDisplayTime();
   const [shown, setShown] = useState(true);
+  const [drag, setDrag] = useState<number | null>(null);
+  const reader = useScreenReader();
   const [flash, setFlash] = useState<{ side: -1 | 1; n: number }>({ side: 1, n: 0 });
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const widthRef = useRef(0);
   const fade = useSharedValue(1);
 
-  const visible = pinned || shown || !playing;
+  // С экранным диктором панель не прячем: иначе до кнопок не добраться.
+  const visible = pinned || reader || shown || !playing;
+  // Объявлено до жестов: плагин worklets захватывает переменные колбэков жестов при их создании.
+  const shownRef = useRef(visible);
+  shownRef.current = visible;
 
   useEffect(() => {
     fade.value = withTiming(visible ? 1 : 0, { duration: visible ? 180 : 320 });
@@ -336,12 +355,12 @@ export function PlayerOverlay({
 
   const now = () => useWatchProgress.getState().time;
   const seekTo = useCallback(
-    (t: number) => {
+    (t: number, show = true) => {
       const d = useWatchProgress.getState().duration;
       const target = Math.max(0, d ? Math.min(t, d - 0.5) : t);
       mark(target);
       control('seek', target);
-      activity();
+      if (show) activity();
     },
     [control, mark, activity],
   );
@@ -359,17 +378,22 @@ export function PlayerOverlay({
         if (!ok) return;
         const side: -1 | 1 = e.x < widthRef.current / 2 ? -1 : 1;
         setFlash((f) => ({ side, n: f.n + 1 }));
-        seekTo(now() + side * SKIP_S);
+        // Как в YouTube: двойное касание перематывает и убирает панель, чтобы не мешала смотреть.
+        clearTimeout(hideTimer.current);
+        setShown(false);
+        seekTo(now() + side * SKIP_S, false);
       });
     const single = Gesture.Tap()
       .runOnJS(true)
       .onEnd((_e, ok) => {
         if (!ok) return;
-        setShown((s) => {
-          const next = !s;
-          if (next) arm();
-          return next;
-        });
+        if (shownRef.current) {
+          clearTimeout(hideTimer.current);
+          setShown(false);
+        } else {
+          setShown(true);
+          arm();
+        }
       });
     return Gesture.Exclusive(double, single);
   }, [seekTo, arm]);
@@ -383,7 +407,7 @@ export function PlayerOverlay({
     <View style={StyleSheet.absoluteFill} onLayout={(e) => (widthRef.current = e.nativeEvent.layout.width)}>
       {!bare && (
         <GestureDetector gesture={taps}>
-          <View collapsable={false} accessibilityLabel="Видео. Коснитесь, чтобы показать управление" style={StyleSheet.absoluteFill} />
+          <View collapsable={false} accessible accessibilityRole="button" accessibilityLabel="Показать или скрыть управление" style={StyleSheet.absoluteFill} />
         </GestureDetector>
       )}
       {!bare && <SkipFlash side={flash.side} n={flash.n} />}
@@ -428,9 +452,9 @@ export function PlayerOverlay({
 
         <View pointerEvents="box-none" style={{ position: 'absolute', left: fullscreen ? 20 : 12, right: fullscreen ? 20 : 12, bottom: fullscreen ? 12 : 4 }}>
           <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: W, fontVariant: ['tabular-nums'], minWidth: 38 }}>{fmtTime(time)}</Text>
+            <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: W, fontVariant: ['tabular-nums'], minWidth: 38 }}>{fmtTime(drag ?? time)}</Text>
             <View style={{ flex: 1 }}>
-              <Scrubber time={time} duration={duration} onSeek={seekTo} onActivity={activity} />
+              <Scrubber time={time} duration={duration} onSeek={seekTo} onActivity={activity} drag={drag} setDrag={setDrag} />
             </View>
             <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: 'rgba(255,255,255,0.75)', fontVariant: ['tabular-nums'], minWidth: 38, textAlign: 'right' }}>
               {duration ? fmtTime(duration) : '--:--'}

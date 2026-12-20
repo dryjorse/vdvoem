@@ -33,18 +33,19 @@ const T = INTRO_MS; // 4500
 const MIN_LEFT_MS = 900;
 
 // Ключевые моменты шкалы, мс.
+// Занавес падает к ~2,7 с, чтобы титульная карточка была видна больше секунды до начала фильма.
 const K = {
-  presentsIn: 100,
-  enter: 250,
-  hop1: 1150,
-  hop2: 1450,
-  crouch: 1700,
-  jump: 1900,
-  grab: 2250,
-  dip: 2250,
-  fall: 2650,
-  fallEnd: 3500,
-  reveal: 2900,
+  presentsIn: 80,
+  enter: 120,
+  hop1: 820,
+  crouch: 1130,
+  jump: 1300,
+  grab: 1620,
+  dip: 1620,
+  fall: 1980,
+  fallEnd: 2780,
+  reveal: 2250,
+  outro: 2900,
   fadeOut: 4050,
 };
 
@@ -110,12 +111,11 @@ const Buddy = memo(function Buddy({ size, tint }: { size: number; tint: string }
 
 /**
  * Ручки, поднятые вверх: растут из боков (нижняя часть спрятана за телом),
- * кулачки сжимают ткань — над ними собираются складки.
+ * кулачки держатся за ткань.
  */
 const Arms = memo(function Arms({ size, tint }: { size: number; tint: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 -24 120 120" aria-hidden>
-      <Path d="M22 -2l-6-18M28 -4l2-18M98 -2l6-18M92 -4l-2-18" stroke="#4A0A26" strokeOpacity={0.55} strokeWidth={3} strokeLinecap="round" />
       <Path d="M34 86C18 70 12 40 24 6M86 86C102 70 108 40 96 6" fill="none" stroke={INK} strokeWidth={4} strokeLinecap="round" />
       <Circle cx={24} cy={4} r={7} fill={tint} stroke={INK} strokeWidth={3} />
       <Circle cx={96} cy={4} r={7} fill={tint} stroke={INK} strokeWidth={3} />
@@ -141,16 +141,15 @@ function Character({
   screenW: number;
 }) {
   // Партнёр выбегает чуть позже — так живее.
-  const lag = side === 1 ? 120 : 0;
+  const lag = side === 1 ? 90 : 0;
   const offscreen = side * (screenW / 2 + size);
 
   const outer = useAnimatedStyle(() => {
     const v = t.value;
-    const enter = easeOutBack(seg(v, K.enter + lag, K.enter + lag + 850));
+    const enter = easeOutBack(seg(v, K.enter + lag, K.enter + lag + 650));
     const x = offscreen * (1 - enter);
     let y = 0;
     y -= 26 * arc(seg(v, K.hop1 + lag / 2, K.hop1 + lag / 2 + 280));
-    y -= 16 * arc(seg(v, K.hop2 + lag / 2, K.hop2 + lag / 2 + 240));
     // Большой прыжок вверх, к ткани, и дальше висят на ней (едут вместе с занавесом).
     const up = easeOutCubic(seg(v, K.jump, K.grab));
     y -= jumpTo * up;
@@ -180,12 +179,12 @@ function Character({
 
   const tag = useAnimatedStyle(() => {
     const v = t.value;
-    const o = seg(v, K.enter + lag + 500, K.enter + lag + 800) * (1 - seg(v, K.crouch, K.jump));
+    const o = seg(v, K.enter + lag + 350, K.enter + lag + 600) * (1 - seg(v, K.crouch, K.jump));
     return { opacity: o, transform: [{ translateY: 6 * (1 - o) }] };
   });
 
   return (
-    <Animated.View style={[{ width: size, alignItems: 'center' }, outer]}>
+    <Animated.View style={[{ width: size, alignItems: 'center', transformOrigin: 'center top' }, outer]}>
       <Animated.View style={[{ position: 'absolute', top: -size * 0.42, transformOrigin: 'center bottom' }, arms]}>
         <Arms size={size} tint={tint} />
       </Animated.View>
@@ -205,6 +204,8 @@ function Character({
 
 const FOLD_W = 64;
 const LIFT = 60;
+/** И шире экрана: при покачивании (skew) по краям не появляются щели. */
+const SIDE = 28;
 
 const CurtainCloth = memo(function CurtainCloth({ w, h }: { w: number; h: number }) {
   const folds = Math.ceil(w / FOLD_W) + 1;
@@ -276,6 +277,8 @@ const Scene = memo(function Scene({ w, h }: { w: number; h: number }) {
       </Svg>
       <View style={{ position: 'absolute', left: 0, right: 0, top: sky, bottom: 0, backgroundColor: '#3A1D3F' }} />
       <LinearGradient colors={['#3A1D3F', '#24102A']} style={{ position: 'absolute', left: 0, right: 0, top: sky + 18, bottom: 0 }} />
+      {/* Тёплый отсвет заката на «улице», чтобы низ не был пустым тёмным пятном */}
+      <LinearGradient colors={['rgba(255,154,98,0.32)', 'rgba(214,58,98,0.10)', 'rgba(214,58,98,0)']} locations={[0, 0.4, 1]} style={{ position: 'absolute', left: 0, right: 0, top: sky, height: (h - sky) * 0.8 }} />
       <LinearGradient
         colors={['rgba(26,12,30,0.6)', 'rgba(26,12,30,0)', 'rgba(26,12,30,0)', 'rgba(26,12,30,0.55)']}
         locations={[0, 0.35, 0.62, 1]}
@@ -338,13 +341,14 @@ export function Curtain(p: CurtainProps) {
   // Сколько осталось до старта — считаем один раз при появлении. Дальше время идёт на UI-потоке.
   const [left] = useState(() => p.anchorAt - (Date.now() + useClock.getState().offset));
   if (left < MIN_LEFT_MS) return null;
-  return <CurtainRun {...p} left={Math.min(left, T)} />;
+  return <CurtainRun {...p} left={left} />;
 }
 
 function CurtainRun({ left, title, subtitle, myName, partnerName }: CurtainProps & { left: number }) {
   const { width: w, height: h } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
+  // Если до старта дольше обычного, шкала начинается с отрицательного времени и первый кадр просто стоит.
   const start = T - left;
   const t = useSharedValue(start);
 
@@ -410,7 +414,7 @@ function CurtainRun({ left, title, subtitle, myName, partnerName }: CurtainProps
       </Animated.View>
       <View style={{ position: 'absolute', left: 24, right: 24, top: h * 0.27, alignItems: 'center' }}>
         <Animated.View style={[{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.16)' }, pill]}>
-          <Text style={{ fontFamily: fonts.extrabold, fontSize: 11, letterSpacing: 1, color: '#FFFFFF' }}>СЕАНС ДЛЯ ДВОИХ</Text>
+          <Text style={{ fontFamily: fonts.extrabold, fontSize: 11, letterSpacing: 1, color: '#FFFFFF' }}>ТОЛЬКО ДЛЯ ВАС ДВОИХ</Text>
         </Animated.View>
         <Animated.View style={head}>
           <Text
@@ -429,13 +433,13 @@ function CurtainRun({ left, title, subtitle, myName, partnerName }: CurtainProps
       {SPARKS.map((s, i) => (
         <Spark key={i} t={t} w={w} h={h} s={s} />
       ))}
-      <Outro t={t} top={horizon(w, h) + 14} />
+      <Outro t={t} top={horizon(w, h) - 96} />
 
       {/* Сам занавес вместе с персонажами: они едут вниз вместе с тканью */}
       {/* Ткань выше экрана на LIFT, чтобы при рывке вниз сверху не появлялась щель. */}
-      <Animated.View style={[{ position: 'absolute', left: 0, top: -LIFT, width: w, height: h + LIFT + 16 }, cloth]}>
-        <CurtainCloth w={w} h={h + LIFT} />
-        <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: w / 2 - w * 0.6, top: LIFT - h * 0.08, width: w * 1.2, height: w * 1.2 }, spot]}>
+      <Animated.View style={[{ position: 'absolute', left: -SIDE, top: -LIFT, width: w + SIDE * 2, height: h + LIFT + 16 }, cloth]}>
+        <CurtainCloth w={w + SIDE * 2} h={h + LIFT} />
+        <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: SIDE + w / 2 - w * 0.55, top: LIFT + h - floor - size * 0.5 - w * 0.55, width: w * 1.1, height: w * 1.1 }, spot]}>
           <Svg width="100%" height="100%" aria-hidden>
             <Defs>
               <RadialGradient id="spot" cx="50%" cy="50%" r="50%">
@@ -446,7 +450,7 @@ function CurtainRun({ left, title, subtitle, myName, partnerName }: CurtainProps
             <Rect width="100%" height="100%" fill="url(#spot)" />
           </Svg>
         </Animated.View>
-        <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: LIFT + insets.top + h * 0.12, alignItems: 'center' }, presents]}>
+        <Animated.View style={[{ position: 'absolute', left: SIDE, right: SIDE, top: LIFT + insets.top + h * 0.12, alignItems: 'center' }, presents]}>
           <Text style={{ fontFamily: fonts.extrabold, fontSize: 12, letterSpacing: 1.8, color: 'rgba(255,255,255,0.85)' }}>ВДВОЁМ ПРЕДСТАВЛЯЕТ</Text>
           <Text style={{ marginTop: 10, fontFamily: fonts.displayMedium, fontSize: 24, color: '#FFFFFF' }}>Сеанс начинается</Text>
         </Animated.View>
@@ -468,20 +472,26 @@ function usePop(t: SharedValue<number>, at: number) {
 
 /** После занавеса персонажи выглядывают снизу и желают приятного просмотра. */
 function Outro({ t, top }: { t: SharedValue<number>; top: number }) {
-  const a = usePop(t, K.reveal + 450);
-  const b = usePop(t, K.reveal + 570);
-  const bubble = usePop(t, K.reveal + 760);
+  const a = usePop(t, K.outro);
+  const b = usePop(t, K.outro + 110);
+  const bubble = usePop(t, K.outro + 280);
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', left: 18, top, flexDirection: 'row', alignItems: 'flex-end', gap: 2 }}>
-      <Animated.View style={[{ transformOrigin: 'center bottom' }, a]}>
-        <Buddy size={76} tint="#FFD3C2" />
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top, alignItems: 'center' }}>
+      {/* Пузырь над парой, хвостик смотрит вниз на них */}
+      <Animated.View style={[{ alignItems: 'center', transformOrigin: 'center bottom' }, bubble]}>
+        <View style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, backgroundColor: '#FFFFFF' }}>
+          <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: colors.text }}>Приятного просмотра!</Text>
+        </View>
+        <View style={{ width: 12, height: 12, marginTop: -7, backgroundColor: '#FFFFFF', transform: [{ rotate: '45deg' }] }} />
       </Animated.View>
-      <Animated.View style={[{ transformOrigin: 'center bottom' }, b]}>
-        <Buddy size={76} tint="#FF8FA8" />
-      </Animated.View>
-      <Animated.View style={[{ marginLeft: 6, marginBottom: 46, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, borderBottomLeftRadius: 4, backgroundColor: '#FFFFFF', transformOrigin: 'left bottom' }, bubble]}>
-        <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: colors.text }}>Приятного просмотра!</Text>
-      </Animated.View>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', marginTop: 2 }}>
+        <Animated.View style={[{ transformOrigin: 'center bottom' }, a]}>
+          <Buddy size={90} tint="#FFD3C2" />
+        </Animated.View>
+        <Animated.View style={[{ transformOrigin: 'center bottom' }, b]}>
+          <Buddy size={90} tint="#FF8FA8" />
+        </Animated.View>
+      </View>
     </View>
   );
 }
