@@ -216,3 +216,22 @@ export async function measureClockOffset(
   }
   return estimateClockOffset(samples);
 }
+
+/** Сообщение чата совместного просмотра. Живёт только пока идёт сеанс и не попадает в основной чат. */
+export interface WatchChatMessage {
+  id: string;
+  clientId: string;
+  sessionId: string;
+  senderId: string;
+  text: string;
+  createdAt: string;
+}
+
+export const WatchChatSendSchema = z.object({
+  /** Сеанс, в который пишут: если он уже сменился, сообщение не уйдёт в чужой чат. */
+  sessionId: z.uuid(),
+  clientId: z.string().min(1).max(64),
+  text: z.string().trim().min(1).max(1000),
+});
+export type WatchChatSendInput = z.infer<typeof WatchChatSendSchema>;
+export type WatchChatAck = { ok: true; message: WatchChatMessage } | { ok: false; error: string };

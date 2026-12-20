@@ -118,3 +118,32 @@ export const IconCalendar = (p: P) => (
     <Path d="M3 10h18M8 3v4M16 3v4" />
   </Stroke>
 );
+export const IconReply = (p: P) => (
+  <Stroke {...p}>
+    <Path d="M10 8L4 13l6 5" />
+    <Path d="M4 13h10a6 6 0 016 6v1" />
+  </Stroke>
+);
+export const IconEdit = (p: P) => (
+  <Stroke {...p}>
+    <Path d="M4 20h4L19 9a2.8 2.8 0 00-4-4L4 16v4z" />
+    <Path d="M13.5 6.5l4 4" />
+  </Stroke>
+);
+export const IconTrash = (p: P) => (
+  <Stroke {...p}>
+    <Path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3" />
+  </Stroke>
+);
+export const IconClose = (p: P) => (
+  <Stroke {...p} width={2.4}>
+    <Path d="M6 6l12 12M18 6L6 18" />
+  </Stroke>
+);
+/** Одна или две галочки: доставлено / прочитано. */
+export const IconTicks = ({ size = 16, color = colors.text, read }: P & { read?: boolean }) => (
+  <Svg width={size * 1.4} height={size} viewBox="0 0 22 16" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <Path d="M1.5 8.5l4 4 8-9" />
+    {read && <Path d="M9.5 12.5l8-9" />}
+  </Svg>
+);

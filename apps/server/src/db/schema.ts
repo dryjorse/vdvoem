@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   boolean,
   date,
   doublePrecision,
@@ -90,10 +91,16 @@ export const messages = pgTable(
     // Миллисекунды, как в JS: иначе время из ответа не совпадает с базой и сравнения «до такого-то» промахиваются.
     createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().default(sql`now()`),
     readAt: timestamp('read_at', { withTimezone: true, precision: 3 }),
+    editedAt: timestamp('edited_at', { withTimezone: true, precision: 3 }),
+    /** Удалено у обоих: текст и вложение стираются, остаётся «Сообщение удалено». */
+    deletedAt: timestamp('deleted_at', { withTimezone: true, precision: 3 }),
+    replyToId: uuid('reply_to_id').references((): AnyPgColumn => messages.id, { onDelete: 'set null' }),
   },
   (t) => [
     index('messages_couple_created_idx').on(t.coupleId, t.createdAt),
     // Быстрый подсчёт непрочитанных.
+    // Для ON DELETE SET NULL у ответов и поиска ответов.
+    index('messages_reply_to_idx').on(t.replyToId),
     index('messages_unread_idx').on(t.coupleId).where(sql`${t.readAt} is null`),
   ],
 );

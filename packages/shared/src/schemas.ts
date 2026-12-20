@@ -55,8 +55,13 @@ export const SendMessageSchema = z.object({
   /** Клиентский id для оптимистичного UI и дедупликации. */
   clientId: z.string().min(1).max(64),
   text: z.string().trim().min(1).max(4000),
+  /** Ответ на сообщение. */
+  replyToId: z.uuid().optional(),
 });
 export type SendMessageInput = z.infer<typeof SendMessageSchema>;
+
+export const EditMessageSchema = z.object({ text: z.string().trim().min(1).max(4000) });
+export type EditMessageInput = z.infer<typeof EditMessageSchema>;
 
 /** До какого сообщения прочитано: id сообщения или ISO-время. */
 export const MarkReadSchema = z.object({ upTo: z.string().min(1).max(64) });

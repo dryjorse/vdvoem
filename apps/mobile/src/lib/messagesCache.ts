@@ -22,12 +22,24 @@ export function upsertMessage(m: LocalMessage) {
       items: p.items.map((x) => {
         if (!match(x)) return x;
         found = true;
-        return m;
+        // ✓✓ могло прийти раньше, чем ответ на отправку, — не теряем его.
+        return x.readAt && !m.readAt ? { ...m, readAt: x.readAt } : m;
       }),
     }));
     if (!found && pages[0]) pages[0] = { ...pages[0], items: [m, ...pages[0].items] };
     return { ...data, pages };
   });
+}
+
+/** Сообщение изменили или удалили: заменить его и цитаты на него в ответах. */
+export function applyUpdated(m: MessageDto) {
+  // Только замена: изменённое старое сообщение вне загруженной истории не должно всплыть внизу.
+  mapMessages((x) => (x.id === m.id ? (x.readAt && !m.readAt ? { ...m, readAt: x.readAt } : m) : x));
+  mapMessages((x) =>
+    x.replyTo?.id === m.id
+      ? { ...x, replyTo: { ...x.replyTo, text: m.deletedAt ? '' : m.text.slice(0, 200), deleted: !!m.deletedAt } }
+      : x,
+  );
 }
 
 /**
@@ -73,4 +85,24 @@ export function clearUnread() {
 }
 export function refreshUnread() {
   return queryClient.invalidateQueries({ queryKey: keys.unread });
+}
+
+/** Текущая версия сообщения в кэше. */
+export function cachedMessage(id: string): MessageDto | null {
+  const data = queryClient.getQueryData<Data>(keys.messages);
+  for (const p of data?.pages ?? []) for (const m of p.items) if (m.id === id) return m;
+  return null;
+}
+
+/** Убрать неотправленное сообщение (только локальное). */
+export function dropLocalMessage(clientId: string) {
+  queryClient.setQueryData<Data>(keys.messages, (data) =>
+    data && { ...data, pages: data.pages.map((p) => ({ ...p, items: p.items.filter((x) => !(x.clientId === clientId && x.id.startsWith('local-'))) })) },
+  );
+}
+
+/** Сообщения, которых ещё нет на сервере (отправляются или не ушли). */
+export function localMessages(): LocalMessage[] {
+  const data = queryClient.getQueryData<Data>(keys.messages);
+  return (data?.pages ?? []).flatMap((p) => p.items as LocalMessage[]).filter((m) => m.id.startsWith('local-')).reverse();
 }

@@ -250,7 +250,7 @@ export default function Player() {
             <ReactionBar />
           </View>
         )}
-        {!big && <MiniChat placeholder={isAudio ? 'Комментарий к треку' : 'Комментарий к фильму'} />}
+        {!big && <MiniChat sessionId={session.id} placeholder={isAudio ? 'Комментарий к треку' : 'Комментарий к фильму'} />}
       </View>
       {!inPip && curtain}
     </View>

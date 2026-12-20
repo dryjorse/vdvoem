@@ -77,7 +77,7 @@ await sleep(1500);
 await shot(pa, '03-alina-opens-chat');
 check((await unread(A)) === 0, 'сервер: у Алины 0 непрочитанных после открытия чата');
 await shot(pb, '04-timur-sees-read');
-check((await pb.getByText(/✓✓/).count()) >= 3, 'у Тимура на всех трёх сообщениях ✓✓');
+check((await pb.locator('[aria-label*=", прочитано"]').count()) === 3, 'у Тимура на всех трёх сообщениях ✓✓');
 
 await pa.getByLabel('Главная').first().click();
 await sleep(1000);
@@ -107,6 +107,63 @@ check((await tabBadge(pa)) === 1, 'первое устройство Алины 
 await pa.getByLabel('Чат').first().click();
 await sleep(1500);
 check((await tabBadge(pa2)) === 0, 'второе устройство Алины: бейдж погас после прочтения на первом');
+
+// ---- Ответ, редактирование, удаление ----
+async function longPress(p, text) {
+  const el = p.locator(`[aria-label*="${text}"]`).last();
+  await el.scrollIntoViewIfNeeded();
+  const b = await el.boundingBox();
+  await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await p.mouse.down();
+  await sleep(700);
+  await p.mouse.up();
+  await sleep(400);
+}
+const tap = (p, name) => p.getByRole('button', { name, exact: true }).last().click();
+
+await pa2.close();
+await longPress(pa, 'Я на кассе');
+await shot(pa, '08-menu');
+check(await pa.getByRole('button', { name: 'Ответить', exact: true }).isVisible(), 'долгое нажатие открывает меню');
+check(!(await pa.getByRole('button', { name: 'Изменить', exact: true }).isVisible().catch(() => false)), 'чужое сообщение нельзя изменить');
+await tap(pa, 'Ответить');
+await sleep(300);
+await pa.getByLabel('Сообщение').last().fill('Возьми сыр 🧀');
+await shot(pa, '09-reply-banner');
+await tap(pa, 'Отправить');
+await sleep(1000);
+const replyLabel = await pb.locator('[aria-label*="Ответ на сообщение: Я на кассе"]').count();
+check(replyLabel === 1, 'партнёр видит ответ с цитатой');
+
+await longPress(pb, 'Через 10 минут буду');
+await tap(pb, 'Изменить');
+await sleep(300);
+check((await pb.getByLabel('Сообщение').last().inputValue()) === 'Через 10 минут буду', 'при редактировании поле заполнено текстом');
+await pb.getByLabel('Сообщение').last().fill('Через 15 минут буду');
+await shot(pb, '10-edit-banner');
+await tap(pb, 'Сохранить');
+await sleep(1000);
+check((await pa.locator('[aria-label*="Через 15 минут буду"][aria-label*="изменено"]').count()) === 1, 'партнёр видит изменённый текст с пометкой');
+
+await longPress(pb, 'Всё, еду домой');
+await tap(pb, 'Удалить');
+await sleep(300);
+await shot(pb, '11-delete-confirm');
+await tap(pb, 'Удалить');
+await sleep(1000);
+check((await pa.getByText('Сообщение удалено').count()) >= 1, 'у партнёра «Сообщение удалено»');
+check((await pa.getByText('Всё, еду домой').count()) === 0, 'удалённый текст пропал у партнёра');
+
+await pa.locator('[aria-label*="Ответ на сообщение: Я на кассе"]').click();
+await sleep(400);
+await shot(pa, '12-alina-final');
+await shot(pb, '13-timur-final');
+
+// После перезагрузки всё на месте (с сервера, а не из памяти).
+await pa.reload();
+await sleep(2500);
+check((await pa.locator('[aria-label*="Ответ на сообщение: Я на кассе"]').count()) === 1, 'после перезагрузки цитата на месте');
+check((await pa.getByText('Сообщение удалено').count()) >= 1, 'после перезагрузки удалённое на месте');
 
 await browser.close();
 console.log(failed ? `\n${failed} проверок не прошло` : '\nВсе проверки прошли');
