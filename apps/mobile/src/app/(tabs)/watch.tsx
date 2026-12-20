@@ -1,17 +1,18 @@
 import { useMutation } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import * as DocumentPicker from 'expo-document-picker';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Text } from '../../components/text';
 import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
-import { detectVideo, type WatchSessionDto } from '@vdvoem/shared';
-import { IconCheck, IconLink, IconPlay } from '../../components/icons';
+import { detectVideo, isUploadedMedia, mediaKind, MEDIA_MAX_MB, MEDIA_TTL_HOURS, type WatchSessionDto } from '@vdvoem/shared';
+import { IconCheck, IconLink, IconPlay, IconUpload } from '../../components/icons';
 import { Mood } from '../../components/Mood';
 import { PulseRing } from '../../components/PulseRing';
 import { Avatar, Body, Button, Input, Screen, Title, s as ui } from '../../components/ui';
-import { api } from '../../lib/api';
+import { api, uploadMedia } from '../../lib/api';
 import { usePaired, useWatch } from '../../lib/queries';
 import { keys, queryClient } from '../../lib/queryClient';
 import { getSocket, useLive } from '../../lib/realtime';
@@ -20,6 +21,7 @@ import { colors, fonts, gradients } from '../../theme';
 import { KEYBOARD_GAP } from '../../lib/keyboard';
 
 const SERVICES = [
+  { name: 'Свой файл с телефона: видео или музыка', full: true },
   { name: 'YouTube', full: true },
   { name: 'Видеофайл .mp4 / .m3u8', full: true },
   { name: 'Музыка .mp3 / .m4a (играет в фоне)', full: true },
@@ -54,7 +56,7 @@ function Start() {
   const [url, setUrl] = useState('');
   const detected = useMemo(() => (url.trim() ? detectVideo(url) : null), [url]);
   const start = useMutation({
-    mutationFn: api.startWatch,
+    mutationFn: ({ url, title }: { url: string; title?: string }) => api.startWatch(url, title),
     onSuccess: (w) => queryClient.setQueryData(keys.watch, w),
   });
 
@@ -81,7 +83,7 @@ function Start() {
               keyboardType="url"
               accessibilityLabel="Ссылка на видео"
               returnKeyType="go"
-              onSubmitEditing={() => detected && start.mutate(url)}
+              onSubmitEditing={() => detected && start.mutate({ url })}
             />
             {url.trim() !== '' && (
               <Animated.View entering={FadeIn} style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
@@ -104,8 +106,14 @@ function Start() {
               icon={<IconPlay size={18} color="#FFFFFF" />}
               disabled={!detected}
               loading={start.isPending}
-              onPress={() => start.mutate(url)}
+              onPress={() => start.mutate({ url })}
             />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ flex: 1, height: 1, backgroundColor: 'rgba(107,58,72,0.18)' }} />
+              <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: colors.textMuted }}>или</Text>
+              <View style={{ flex: 1, height: 1, backgroundColor: 'rgba(107,58,72,0.18)' }} />
+            </View>
+            <OwnFile busy={start.isPending} onUploaded={(u, title) => start.mutate({ url: u, title })} />
           </LinearGradient>
         </Animated.View>
 
@@ -122,6 +130,90 @@ function Start() {
         </Animated.View>
       </KeyboardAwareScrollView>
     </Screen>
+  );
+}
+
+type Upload = { name: string; progress: number; cancel: () => void };
+
+/** Свой файл с телефона: выбрать, загрузить на сервер и позвать партнёра. */
+function OwnFile({ busy, onUploaded }: { busy: boolean; onUploaded: (url: string, title: string) => void }) {
+  const [upload, setUpload] = useState<Upload | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const alive = useRef(true);
+  useEffect(() => () => {
+    alive.current = false;
+  }, []);
+
+  async function pick() {
+    setError(null);
+    const res = await DocumentPicker.getDocumentAsync({
+      type: ['video/*', 'audio/*'],
+      // Копия во временной папке приложения: так файл точно читается при загрузке.
+      copyToCacheDirectory: true,
+      multiple: false,
+    });
+    if (res.canceled || !res.assets?.[0]) return;
+    const a = res.assets[0];
+    const name = a.name || 'Файл';
+    const kind = mediaKind(name, a.mimeType);
+    if (!kind) {
+      setError('Этот файл не получится смотреть вместе. Подойдут видео (mp4, mov, webm, mkv) и музыка (mp3, m4a, wav, ogg, flac)');
+      return;
+    }
+    if (a.size && a.size > MEDIA_MAX_MB * 1024 * 1024) {
+      setError(`Файл весит ${Math.round(a.size / 1024 / 1024)} МБ, а можно до ${MEDIA_MAX_MB} МБ. Попробуйте файл поменьше или ссылку`);
+      return;
+    }
+    const job = uploadMedia({ uri: a.uri, name, file: a.file, mimeType: a.mimeType || (kind === 'audio' ? 'audio/mpeg' : 'video/mp4') }, (p) => {
+      if (alive.current) setUpload((u) => (u ? { ...u, progress: p } : u));
+    });
+    setUpload({ name, progress: 0, cancel: job.cancel });
+    try {
+      const done = await job.promise;
+      if (!alive.current) return;
+      setUpload(null);
+      onUploaded(done.url, name.replace(/\.\w{1,5}$/, ''));
+    } catch (e) {
+      if (!alive.current) return;
+      setUpload(null);
+      if ((e as { status?: number }).status !== -1) setError((e as Error).message);
+    }
+  }
+
+  if (upload) {
+    const pct = Math.round(upload.progress * 100);
+    return (
+      <View style={{ backgroundColor: colors.surface, borderRadius: 18, padding: 14, gap: 10 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <IconUpload size={18} color={colors.accent} />
+          <Text numberOfLines={1} style={{ flex: 1, fontFamily: fonts.extrabold, fontSize: 14, color: colors.text }}>
+            {upload.name}
+          </Text>
+          <Text style={{ fontFamily: fonts.extrabold, fontSize: 14, color: colors.accent }}>{pct}%</Text>
+        </View>
+        <View style={{ height: 8, borderRadius: 4, backgroundColor: colors.soft, overflow: 'hidden' }}>
+          <View style={{ width: `${Math.max(2, pct)}%`, height: '100%', borderRadius: 4, backgroundColor: colors.accent }} />
+        </View>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Text style={{ flexShrink: 1, fontFamily: fonts.semibold, fontSize: 12, color: colors.textMuted }}>
+            {pct < 100 ? 'Загружаем, не закрывайте приложение' : 'Почти готово…'}
+          </Text>
+          <Pressable accessibilityRole="button" onPress={upload.cancel} style={{ minHeight: 36, paddingHorizontal: 8, justifyContent: 'center' }}>
+            <Text style={{ fontFamily: fonts.bold, fontSize: 14, color: colors.link }}>Отменить</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ gap: 8 }}>
+      <Button title="Выбрать видео или музыку с телефона" variant="white" icon={<IconUpload size={18} color={colors.accentDeep} />} loading={busy} onPress={pick} />
+      <Text style={{ textAlign: 'center', fontFamily: fonts.semibold, fontSize: 12, color: colors.textMuted }}>
+        До {MEDIA_MAX_MB} МБ. Файл загрузится на наш сервер, партнёр посмотрит его оттуда. Хранится {MEDIA_TTL_HOURS} часов
+      </Text>
+      {error && <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: colors.accent }}>{error}</Text>}
+    </View>
   );
 }
 
@@ -145,6 +237,7 @@ function Lobby({ session }: { session: WatchSessionDto }) {
   const iAmReady = !!me && session.ready.includes(me.id);
   const partnerReady = !!couple?.partner && session.ready.includes(couple.partner.id);
   const label = detectVideo(session.url)?.label ?? 'Видео';
+  const own = isUploadedMedia(session.url);
   const cancel = useMutation({ mutationFn: api.endWatch, onSuccess: () => queryClient.setQueryData(keys.watch, null) });
 
   return (
@@ -164,7 +257,7 @@ function Lobby({ session }: { session: WatchSessionDto }) {
               {session.title || label}
             </Text>
             <Text numberOfLines={1} style={{ fontFamily: fonts.semibold, fontSize: 13, color: colors.textSecondary }}>
-              {session.url}
+              {own ? (session.provider === 'audio' ? 'Музыка с телефона' : 'Видео с телефона') : session.url}
             </Text>
           </View>
         </Animated.View>

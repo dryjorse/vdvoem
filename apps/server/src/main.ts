@@ -14,6 +14,9 @@ async function bootstrap() {
     await adapter.connect();
     app.useWebSocketAdapter(adapter);
   }
+  // Загрузка большого видео с телефона идёт дольше стандартных 5 минут.
+  const server = app.getHttpServer() as import('node:http').Server;
+  server.requestTimeout = 60 * 60_000;
   await app.listen(config.port, '0.0.0.0');
 }
 await bootstrap();

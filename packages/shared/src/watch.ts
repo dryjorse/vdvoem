@@ -22,6 +22,49 @@ const LABELS: Record<WatchProvider, string> = {
   other: 'Сайт',
 };
 
+/** Видеофайлы, которые играет нативный плеер (и которые можно загрузить со своего телефона). */
+export const VIDEO_EXTENSIONS = ['mp4', 'm4v', 'mov', 'webm', 'mkv', '3gp'] as const;
+/** Музыка и другие аудиофайлы. */
+export const AUDIO_EXTENSIONS = ['mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'flac'] as const;
+
+/** Свой файл с телефона: сколько можно загрузить и сколько он хранится на сервере. */
+export const MEDIA_MAX_MB = 300;
+export const MEDIA_TTL_HOURS = 12;
+
+/** Ответ сервера на загрузку своего файла. url — прямая ссылка, её и передаём в POST /watch. */
+export interface UploadedMediaDto {
+  url: string;
+  name: string;
+  size: number;
+  kind: 'video' | 'audio';
+  /** Когда файл удалится с сервера, мс. */
+  expiresAt: number;
+}
+
+/** Расширение файла по имени, в нижнем регистре, без точки. */
+export function fileExtension(name: string): string | null {
+  return name.match(/\.(\w{1,5})$/)?.[1]?.toLowerCase() ?? null;
+}
+
+/** Можно ли смотреть этот файл вместе: 'video', 'audio' или null. */
+export function mediaKind(name: string, mime?: string | null): 'video' | 'audio' | null {
+  const ext = fileExtension(name);
+  if (ext && (VIDEO_EXTENSIONS as readonly string[]).includes(ext)) return 'video';
+  if (ext && (AUDIO_EXTENSIONS as readonly string[]).includes(ext)) return 'audio';
+  if (mime?.startsWith('video/')) return 'video';
+  if (mime?.startsWith('audio/')) return 'audio';
+  return null;
+}
+
+/** Ссылка ведёт на файл, загруженный с телефона в «Смотреть вместе» (/media/<пара>/<имя>). */
+export function isUploadedMedia(url: string): boolean {
+  try {
+    return /^\/media\/[\w-]+\/[\w-]{16,}\.\w+$/.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
+}
+
 /** Распознаёт сервис по ссылке. Возвращает null для некорректной ссылки. */
 export function detectVideo(raw: string): DetectedVideo | null {
   let url: URL;
@@ -46,8 +89,9 @@ export function detectVideo(raw: string): DetectedVideo | null {
       url.searchParams.get('v') ?? path.match(/^\/(?:shorts|embed|live)\/([\w-]{6,})/)?.[1] ?? null;
     return id ? make('youtube', id, 'full') : null;
   }
-  if (/\.(mp3|m4a|aac|ogg|oga|opus|wav|flac)$/i.test(path)) return make('audio', null, 'full');
-  if (/\.(mp4|m3u8|webm|mov)$/i.test(path)) return make('file', null, 'full');
+  const ext = path.match(/\.(\w+)$/)?.[1]?.toLowerCase();
+  if (ext && (AUDIO_EXTENSIONS as readonly string[]).includes(ext)) return make('audio', null, 'full');
+  if (ext && ((VIDEO_EXTENSIONS as readonly string[]).includes(ext) || ext === 'm3u8')) return make('file', null, 'full');
   if (host.endsWith('vimeo.com')) return make('vimeo', path.match(/\/(\d+)/)?.[1] ?? null, 'start');
   if (host.endsWith('rutube.ru')) return make('rutube', path.match(/\/video\/(?:embed\/)?([\w]+)/)?.[1] ?? null, 'start');
   if (host.endsWith('vk.com') || host.endsWith('vkvideo.ru')) return make('vk', null, 'start');

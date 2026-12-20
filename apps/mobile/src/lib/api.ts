@@ -14,6 +14,7 @@ import type {
   SendMessageInput,
   SetStatusInput,
   StatusDto,
+  UploadedMediaDto,
   WatchSessionDto,
 } from '@vdvoem/shared';
 import { API_URL } from './config';
@@ -54,6 +55,54 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T;
 }
 
+export interface PickedFile {
+  uri: string;
+  name: string;
+  mimeType: string;
+  /** В браузере (веб-версия) выбранный файл приходит как File. */
+  file?: Blob;
+}
+
+/**
+ * Загрузка своего видео или трека на сервер для совместного просмотра.
+ * XMLHttpRequest, а не fetch: только он сообщает, сколько уже отправлено.
+ */
+export function uploadMedia(
+  file: PickedFile,
+  onProgress: (part: number) => void,
+): { promise: Promise<UploadedMediaDto>; cancel: () => void } {
+  const xhr = new XMLHttpRequest();
+  const promise = new Promise<UploadedMediaDto>((resolve, reject) => {
+    const form = new FormData();
+    // React Native читает файл с диска сам, по uri: в память он целиком не грузится.
+    if (file.file) form.append('file', file.file, file.name);
+    else form.append('file', { uri: file.uri, name: file.name, type: file.mimeType } as unknown as Blob);
+    xhr.open('POST', `${API_URL}/media`);
+    const token = useSession.getState().token;
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
+    };
+    xhr.onload = () => {
+      let data: { message?: string | string[] } | null = null;
+      try {
+        data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        data = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(data as unknown as UploadedMediaDto);
+      if (xhr.status === 413) return reject(new ApiError(413, 'Файл слишком большой для загрузки'));
+      if (xhr.status === 401) void useSession.getState().signOut();
+      const msg = Array.isArray(data?.message) ? data.message[0] : data?.message;
+      reject(new ApiError(xhr.status, msg || 'Не получилось загрузить файл'));
+    };
+    xhr.onerror = () => reject(new ApiError(0, 'Связь прервалась. Попробуйте ещё раз'));
+    xhr.onabort = () => reject(new ApiError(-1, 'Загрузка отменена'));
+    xhr.send(form);
+  });
+  return { promise, cancel: () => xhr.abort() };
+}
+
 export const api = {
   register: (b: RegisterInput) => request<AuthResponse>('POST', '/auth/register', b),
   login: (b: LoginInput) => request<AuthResponse>('POST', '/auth/login', b),
@@ -68,7 +117,7 @@ export const api = {
     request<MessagesPage>('GET', `/messages${before ? `?before=${encodeURIComponent(before)}` : ''}`),
   sendMessage: (b: SendMessageInput) => request<MessageDto>('POST', '/messages', b),
   watch: () => request<WatchSessionDto | null>('GET', '/watch'),
-  startWatch: (url: string) => request<WatchSessionDto>('POST', '/watch', { url }),
+  startWatch: (url: string, title?: string) => request<WatchSessionDto>('POST', '/watch', { url, title }),
   endWatch: () => request<void>('DELETE', '/watch'),
   currentCall: () => request<{ enabled: boolean; call: CallDto | null }>('GET', '/calls/current'),
   startCall: (video: boolean) => request<CallJoinDto>('POST', '/calls', { video }),
