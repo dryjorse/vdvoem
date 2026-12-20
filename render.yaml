@@ -37,6 +37,9 @@ services:
       # Вход через Apple: bundle ID приложения (по умолчанию app.vdvoem), ключи Apple не нужны.
       - key: APPLE_CLIENT_IDS
         sync: false
+      # Тихие push для мгновенного обновления виджета: ключ сервисного аккаунта Firebase (JSON или base64).
+      - key: FIREBASE_SERVICE_ACCOUNT
+        sync: false
   - type: keyvalue
     name: vdvoem-redis
     plan: free

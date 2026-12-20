@@ -20,4 +20,7 @@ dependencies {
   implementation 'androidx.work:work-runtime-ktx:2.10.5'
   // ResourcesCompat.getFont: шрифты из res/font и на Android 7.
   implementation 'androidx.core:core-ktx:1.17.0'
+  // Тихие push для мгновенного обновления статуса. Без google-services.json Firebase не
+  // инициализируется, и модуль работает без push (WidgetPushService.token вернёт null).
+  implementation 'com.google.firebase:firebase-messaging:24.1.0'
 }

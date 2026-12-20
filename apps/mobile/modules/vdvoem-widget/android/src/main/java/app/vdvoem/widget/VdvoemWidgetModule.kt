@@ -39,5 +39,10 @@ class VdvoemWidgetModule : Module() {
         WidgetRenderer.updateAll(ctx)
       }
     }
+
+    /** Токен FCM для PUT /me/push-token; null — Firebase в этой сборке не настроен. */
+    AsyncFunction("getPushToken") {
+      WidgetPushService.token(context)
+    }
   }
 }

@@ -9,3 +9,5 @@ android/
 !apps/mobile/modules/*/android/
 !apps/mobile/modules/*/ios/
 coverage/
+# Firebase (тихие push): локально кладётся вручную, в CI — из секрета GOOGLE_SERVICES_JSON.
+apps/mobile/google-services.json

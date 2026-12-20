@@ -91,9 +91,6 @@ export class AuthService {
     return this.db.query.users.findFirst({ where: eq(users.id, id) });
   }
 
-  async setPushToken(userId: string, token: string): Promise<void> {
-    await this.db.update(users).set({ pushToken: token }).where(eq(users.id, userId));
-  }
 
   /** Проверка токена для WebSocket-рукопожатия. */
   verify(token: string): JwtPayload {

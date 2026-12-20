@@ -16,11 +16,20 @@ const inviteUrl = new URL(process.env.EXPO_PUBLIC_INVITE_URL || process.env.EXPO
  * получается URL-схема, через которую Google возвращает в приложение.
  */
 const googleIosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || '';
+/**
+ * Firebase для тихих push (мгновенное обновление виджета). Файл google-services.json из
+ * Firebase Console кладётся в apps/mobile (в git не коммитится, в CI берётся из секрета
+ * GOOGLE_SERVICES_JSON). Без файла сборка идёт без Firebase, виджет обновляется раз в 15 минут.
+ */
+const GOOGLE_SERVICES = 'google-services.json';
+// В tsconfig приложения нет типов Node, а конфиг выполняется в Node.
+declare const require: (id: 'fs') => { existsSync(path: string): boolean };
 const googleIosUrlScheme = googleIosClientId
   ? `com.googleusercontent.apps.${googleIosClientId.replace(/\.apps\.googleusercontent\.com$/, '')}`
   : null;
 
-export default ({ config }: ConfigContext): ExpoConfig => {
+export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
+  const googleServicesFile = require('fs').existsSync(`${projectRoot}/${GOOGLE_SERVICES}`) ? `./${GOOGLE_SERVICES}` : undefined;
   const linkable = inviteUrl.protocol === 'https:';
   return {
     ...(config as ExpoConfig),
@@ -32,6 +41,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     android: {
       ...config.android,
+      ...(googleServicesFile ? { googleServicesFile } : {}),
       intentFilters: linkable
         ? [
             {

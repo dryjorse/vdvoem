@@ -10,12 +10,16 @@ import {
 } from '@vdvoem/shared';
 import { ZodPipe } from '../common/zod.pipe.js';
 import type { User } from '../db/schema.js';
+import { PushService } from '../push/push.service.js';
 import { AuthService, toMe } from './auth.service.js';
 import { CurrentUser, JwtGuard } from './jwt.guard.js';
 
 @Controller()
 export class AuthController {
-  constructor(@Inject(AuthService) private readonly auth: AuthService) {}
+  constructor(
+    @Inject(AuthService) private readonly auth: AuthService,
+    @Inject(PushService) private readonly push: PushService,
+  ) {}
 
   @Post('auth/register')
   register(@Body(new ZodPipe(RegisterSchema)) body: RegisterInput) {
@@ -44,6 +48,6 @@ export class AuthController {
   @UseGuards(JwtGuard)
   @HttpCode(204)
   async pushToken(@CurrentUser() user: User, @Body(new ZodPipe(PushTokenSchema)) body: { token: string }) {
-    await this.auth.setPushToken(user.id, body.token);
+    await this.push.setToken(user.id, body.token);
   }
 }
