@@ -1,8 +1,20 @@
 import type { InfiniteData } from '@tanstack/react-query';
-import type { MessageDto, MessagesPage } from '@vdvoem/shared';
+import type { AttachmentKind, MessageDto, MessagesPage } from '@vdvoem/shared';
+import type { PickedFile } from './api';
 import { keys, queryClient } from './queryClient';
 
-export type LocalMessage = MessageDto & { pending?: boolean; failed?: boolean };
+/** Файл, который ещё отправляется с этого устройства. */
+export interface PendingUpload {
+  file: PickedFile;
+  kind: AttachmentKind;
+  meta: Record<string, string>;
+  /** Уже на сервере — при повторе не грузим заново. */
+  attachmentId?: string;
+  /** Текст ошибки загрузки, если она не удалась. */
+  error?: string;
+}
+
+export type LocalMessage = MessageDto & { pending?: boolean; failed?: boolean; upload?: PendingUpload };
 type Data = InfiniteData<MessagesPage, string | undefined>;
 
 function mapMessages(fn: (m: MessageDto) => MessageDto) {

@@ -3,6 +3,7 @@ import type {
   CallDto,
   CallJoinDto,
   AuthResponse,
+  ChatAttachment,
   GameKind,
   GamesOverview,
   CoupleDto,
@@ -68,19 +69,42 @@ export interface PickedFile {
 
 /**
  * Загрузка своего видео или трека на сервер для совместного просмотра.
- * XMLHttpRequest, а не fetch: только он сообщает, сколько уже отправлено.
  */
 export function uploadMedia(
   file: PickedFile,
   onProgress: (part: number) => void,
 ): { promise: Promise<UploadedMediaDto>; cancel: () => void } {
+  return xhrUpload<UploadedMediaDto>('/media', file, {}, onProgress);
+}
+
+/** Вложение для чата: фото, видео, голосовое, музыка или файл. */
+export function uploadChatFile(
+  file: PickedFile,
+  meta: Record<string, string>,
+  onProgress: (part: number) => void,
+): { promise: Promise<ChatAttachment>; cancel: () => void } {
+  return xhrUpload<ChatAttachment>('/chat/files', file, meta, onProgress);
+}
+
+/**
+ * multipart-загрузка одного файла (поле file) с дополнительными полями.
+ * XMLHttpRequest, а не fetch: только он сообщает, сколько уже отправлено.
+ */
+function xhrUpload<T>(
+  path: string,
+  file: PickedFile,
+  fields: Record<string, string>,
+  onProgress: (part: number) => void,
+): { promise: Promise<T>; cancel: () => void } {
   const xhr = new XMLHttpRequest();
-  const promise = new Promise<UploadedMediaDto>((resolve, reject) => {
+  const promise = new Promise<T>((resolve, reject) => {
     const form = new FormData();
+    // Поля до файла: сервер читает их раньше, чем начинает принимать сам файл.
+    for (const [k, v] of Object.entries(fields)) form.append(k, v);
     // React Native читает файл с диска сам, по uri: в память он целиком не грузится.
     if (file.file) form.append('file', file.file, file.name);
     else form.append('file', { uri: file.uri, name: file.name, type: file.mimeType } as unknown as Blob);
-    xhr.open('POST', `${API_URL}/media`);
+    xhr.open('POST', `${API_URL}${path}`);
     const token = useSession.getState().token;
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     const progress = createUploadProgress(Platform.OS === 'android');
@@ -94,10 +118,10 @@ export function uploadMedia(
       } catch {
         data = null;
       }
-      if (xhr.status >= 200 && xhr.status < 300) return resolve(data as unknown as UploadedMediaDto);
-      if (xhr.status === 413) return reject(new ApiError(413, 'Файл слишком большой для загрузки'));
-      if (xhr.status === 401) void useSession.getState().signOut();
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(data as unknown as T);
       const msg = Array.isArray(data?.message) ? data.message[0] : data?.message;
+      if (xhr.status === 413) return reject(new ApiError(413, msg && !/too large/i.test(msg) ? msg : 'Файл слишком большой для загрузки'));
+      if (xhr.status === 401) void useSession.getState().signOut();
       reject(new ApiError(xhr.status, msg || 'Не получилось загрузить файл'));
     };
     xhr.onerror = () => reject(new ApiError(0, 'Связь прервалась. Попробуйте ещё раз'));
@@ -106,6 +130,9 @@ export function uploadMedia(
   });
   return { promise, cancel: () => xhr.abort() };
 }
+
+/** Полная ссылка на файл чата (сервер отдаёт путь от своего адреса). */
+export const fileUrl = (u: string) => (/^https?:|^file:|^blob:|^data:|^content:/.test(u) ? u : `${API_URL}${u}`);
 
 export const api = {
   register: (b: RegisterInput) => request<AuthResponse>('POST', '/auth/register', b),

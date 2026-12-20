@@ -70,7 +70,7 @@
         "@config-plugins/react-native-webrtc",
         {
           "cameraPermission": "Камера нужна для видеозвонков с партнёром",
-          "microphonePermission": "Микрофон нужен для звонков с партнёром"
+          "microphonePermission": "Микрофон нужен для звонков и голосовых сообщений партнёру"
         }
       ],
       "@config-plugins/react-native-callkeep",
@@ -84,7 +84,8 @@
       [
         "expo-audio",
         {
-          "enableBackgroundPlayback": true
+          "enableBackgroundPlayback": true,
+          "microphonePermission": "Микрофон нужен, чтобы записывать голосовые сообщения партнёру"
         }
       ],
       [
@@ -119,7 +120,15 @@
           "initialOrientation": "PORTRAIT_UP"
         }
       ],
-      "./plugins/with-windows-native-paths"
+      "./plugins/with-windows-native-paths",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Доступ к фото нужен, чтобы отправлять фото и видео партнёру в чат",
+          "cameraPermission": "Камера нужна, чтобы снимать фото и видео для чата",
+          "microphonePermission": "Микрофон нужен, чтобы снимать видео со звуком"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

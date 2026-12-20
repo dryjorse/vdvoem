@@ -147,3 +147,59 @@ export const IconTicks = ({ size = 16, color = colors.text, read }: P & { read?:
     {read && <Path d="M9.5 12.5l8-9" />}
   </Svg>
 );
+export const IconClip = (p: P) => (
+  <Stroke {...p}>
+    <Path d="M20 11.5l-7.8 7.8a5 5 0 01-7.1-7.1l8.2-8.2a3.3 3.3 0 014.7 4.7l-8.2 8.2a1.7 1.7 0 01-2.4-2.4l7.5-7.5" />
+  </Stroke>
+);
+export const IconMic = (p: P) => (
+  <Stroke {...p}>
+    <Rect x={9} y={3} width={6} height={11} rx={3} />
+    <Path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21" />
+  </Stroke>
+);
+export const IconImage = (p: P) => (
+  <Stroke {...p}>
+    <Rect x={3} y={4} width={18} height={16} rx={3} />
+    <Circle cx={9} cy={9.5} r={1.8} />
+    <Path d="M21 16l-5-5-9 9" />
+  </Stroke>
+);
+export const IconCamera = (p: P) => (
+  <Stroke {...p}>
+    <Path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9a1 1 0 011-1z" />
+    <Circle cx={12} cy={13} r={3.5} />
+  </Stroke>
+);
+export const IconFile = (p: P) => (
+  <Stroke {...p}>
+    <Path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z" />
+    <Path d="M14 3v5h5" />
+  </Stroke>
+);
+export const IconMusic = (p: P) => (
+  <Stroke {...p}>
+    <Path d="M9 18V6l11-2v12" />
+    <Circle cx={6.5} cy={18} r={2.5} />
+    <Circle cx={17.5} cy={16} r={2.5} />
+  </Stroke>
+);
+export const IconDownload = (p: P) => (
+  <Stroke {...p}>
+    <Path d="M12 4v11" />
+    <Path d="M7.5 10.5L12 15l4.5-4.5" />
+    <Path d="M4 17v1a2 2 0 002 2h12a2 2 0 002-2v-1" />
+  </Stroke>
+);
+/** Сплошные значки для круглых кнопок плеера. */
+export const IconPlayFill = ({ size = 22, color = colors.text }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
+    <Path d="M8 5.5v13a1 1 0 001.5.86l10.5-6.5a1 1 0 000-1.72L9.5 4.64A1 1 0 008 5.5z" fill={color} />
+  </Svg>
+);
+export const IconPauseFill = ({ size = 22, color = colors.text }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
+    <Rect x={6} y={5} width={4.2} height={14} rx={1.4} fill={color} />
+    <Rect x={13.8} y={5} width={4.2} height={14} rx={1.4} fill={color} />
+  </Svg>
+);

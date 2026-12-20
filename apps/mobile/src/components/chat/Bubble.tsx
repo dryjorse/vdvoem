@@ -2,12 +2,15 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { memo } from 'react';
 import { Pressable, View } from 'react-native';
 import Animated, { FadeIn, FadeInUp, FadeOut, LinearTransition } from 'react-native-reanimated';
-import type { MessageQuote } from '@vdvoem/shared';
+import { attachmentLabel, type AttachmentKind, type MessageQuote } from '@vdvoem/shared';
+import { Attachment } from './Attachment';
 import type { LocalMessage } from '../../lib/messagesCache';
 import { hhmm } from '../../lib/time';
 import { colors, fonts, gradients } from '../../theme';
 import { IconTicks } from '../icons';
 import { Text } from '../text';
+
+export const KIND_EMOJI: Record<AttachmentKind, string> = { image: '📷', video: '🎬', voice: '🎤', audio: '🎵', file: '📎' };
 
 const R = 20;
 const TIGHT = 6;
@@ -25,6 +28,8 @@ export interface BubbleProps {
   onRetry: (m: LocalMessage) => void;
   onDiscard: (m: LocalMessage) => void;
   onQuotePress: (q: MessageQuote) => void;
+  onOpenAttachment: (m: LocalMessage) => void;
+  onCancelUpload: (m: LocalMessage) => void;
 }
 
 /** Цитата сообщения, на которое ответили: в пузыре и над полем ввода. */
@@ -53,7 +58,7 @@ export function Quote({ q, name, onDark, onPress }: { q: MessageQuote; name: str
           color: onDark ? 'rgba(255,255,255,0.9)' : colors.textSecondary,
         }}
       >
-        {q.deleted ? 'Сообщение удалено' : q.text}
+        {q.deleted ? 'Сообщение удалено' : `${q.kind ? `${KIND_EMOJI[q.kind]} ` : ''}${q.text}`}
       </Text>
     </View>
   );
@@ -72,8 +77,8 @@ function metaWidth(m: LocalMessage, mine: boolean): number {
   return 32 + (m.editedAt && !deleted ? 27 : 0) + (mine && !deleted ? 19 : 0);
 }
 
-function Meta({ m, mine }: { m: LocalMessage; mine: boolean }) {
-  const onAccent = mine && !m.deletedAt;
+function Meta({ m, mine, onDark }: { m: LocalMessage; mine: boolean; onDark?: boolean }) {
+  const onAccent = onDark ?? (mine && !m.deletedAt);
   const color = onAccent ? 'rgba(255,255,255,0.85)' : colors.textSecondary;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
@@ -96,7 +101,7 @@ function Meta({ m, mine }: { m: LocalMessage; mine: boolean }) {
  * Пузырь сообщения. Время и галочки стоят в правом нижнем углу на одной строке с концом текста
  * (как в Telegram): в текст добавлен прозрачный «запас» такой же ширины.
  */
-export const Bubble = memo(function Bubble({ m, mine, joinTop, joinBottom, highlighted, nameOf, onLongPress, onRetry, onDiscard, onQuotePress }: BubbleProps) {
+export const Bubble = memo(function Bubble({ m, mine, joinTop, joinBottom, highlighted, nameOf, onLongPress, onRetry, onDiscard, onQuotePress, onOpenAttachment, onCancelUpload }: BubbleProps) {
   const deleted = !!m.deletedAt;
   // Со стороны автора углы между сообщениями одной серии острее — так видно, что это одна серия.
   const top = joinTop ? TIGHT : R;
@@ -106,13 +111,31 @@ export const Bubble = memo(function Bubble({ m, mine, joinTop, joinBottom, highl
     : { borderTopRightRadius: R, borderBottomRightRadius: R, borderTopLeftRadius: top, borderBottomLeftRadius: bottom };
 
   const textColor = mine ? '#FFFFFF' : colors.text;
-  // Удалённое своё сообщение показываем светлым, без градиента.
+  const att = deleted ? null : m.attachment;
+  const media = att?.kind === 'image' || att?.kind === 'video';
+  const hasText = deleted || !!m.text;
   const content = (
     <View>
       {m.replyTo && !deleted && (
-        <Quote q={m.replyTo} name={nameOf(m.replyTo.senderId)} onDark={mine} onPress={() => onQuotePress(m.replyTo!)} />
+        <View style={media ? { paddingHorizontal: 6, paddingTop: 2 } : null}>
+          <Quote q={m.replyTo} name={nameOf(m.replyTo.senderId)} onDark={mine} onPress={() => onQuotePress(m.replyTo!)} />
+        </View>
       )}
-      <Text
+      {att && (
+        <View style={hasText ? { marginBottom: 6 } : null}>
+          <Attachment m={m} mine={mine} onOpen={onOpenAttachment} onCancel={onCancelUpload} onLongPress={onLongPress} />
+          {/* У фото без подписи время лежит прямо на картинке. */}
+          {media && !hasText && (
+            <View style={{ position: 'absolute', right: 8, bottom: 8, backgroundColor: 'rgba(28,14,32,0.55)', borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 }}>
+              <Meta m={m} mine={mine} onDark />
+            </View>
+          )}
+        </View>
+      )}
+      {(hasText || !media) && (
+        <View style={media ? { paddingHorizontal: 9, paddingBottom: 4 } : null}>
+          {hasText ? (
+            <Text
         selectable={!deleted}
         style={{
           fontFamily: deleted ? fonts.regular : fonts.semibold,
@@ -125,14 +148,22 @@ export const Bubble = memo(function Bubble({ m, mine, joinTop, joinBottom, highl
         {deleted ? 'Сообщение удалено' : m.text}
         {/* Запас под время и галочки, чтобы они не наезжали на последнюю строку. */}
         <View style={{ width: metaWidth(m, mine) + 8, height: 10 }} />
-      </Text>
-      <View style={{ position: 'absolute', right: 0, bottom: 1 }}>
-        <Meta m={m} mine={mine} />
-      </View>
+            </Text>
+          ) : (
+            // Голосовое или файл без подписи: время в правом нижнем углу, на строке с длительностью или размером.
+            null
+          )}
+          <View style={{ position: 'absolute', right: media ? 9 : 0, bottom: media ? 5 : 1 }}>
+            <Meta m={m} mine={mine} />
+          </View>
+        </View>
+      )}
     </View>
   );
 
-  const box = { paddingHorizontal: 13, paddingTop: 8, paddingBottom: 8, ...radius };
+  const box = media
+    ? { padding: 3, ...radius }
+    : { paddingHorizontal: 13, paddingTop: att ? 10 : 8, paddingBottom: 8, ...radius };
   return (
     <Animated.View
       entering={m.pending ? FadeInUp.springify().damping(16) : undefined}
@@ -141,12 +172,12 @@ export const Bubble = memo(function Bubble({ m, mine, joinTop, joinBottom, highl
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${mine ? 'Вы' : nameOf(m.senderId)}: ${deleted ? 'сообщение удалено' : m.text}. ${hhmm(m.createdAt)}${
+        accessibilityLabel={`${mine ? 'Вы' : nameOf(m.senderId)}: ${deleted ? 'сообщение удалено' : [att ? attachmentLabel(att) : '', m.text].filter(Boolean).join('. ')}. ${hhmm(m.createdAt)}${
           mine && !deleted ? (m.pending ? ', отправляется' : m.readAt ? ', прочитано' : ', доставлено') : ''
         }${m.editedAt && !deleted ? ', изменено' : ''}`}
         accessibilityHint="Ответить, изменить, скопировать, переслать или удалить"
         delayLongPress={350}
-        disabled={deleted || m.pending || m.failed}
+        disabled={deleted || !!m.pending || !!m.failed}
         onLongPress={() => onLongPress(m)}
         style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
       >

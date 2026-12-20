@@ -3,10 +3,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, useWindowDimensions, View, type TextInputInstance } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { MOOD_META, type MessageDto, type MessageQuote } from '@vdvoem/shared';
+import { attachmentLabel, MOOD_META, type ChatAttachment, type MessageDto, type MessageQuote } from '@vdvoem/shared';
 import { CallIcon, ICONS } from '../../components/call/CallControls';
 import { Bubble, DayDivider, dayKey } from '../../components/chat/Bubble';
+import { AttachMenu } from '../../components/chat/AttachMenu';
 import { Composer, type ComposerMode } from '../../components/chat/Composer';
+import { MediaViewer } from '../../components/chat/MediaViewer';
+import { stopVoice } from '../../lib/voicePlayer';
 import { MessageMenu, type MenuAction } from '../../components/chat/MessageMenu';
 import { Mood } from '../../components/Mood';
 import { Text } from '../../components/text';
@@ -15,7 +18,9 @@ import { Avatar, Screen, Tap, Toast } from '../../components/ui';
 import { useAppActive } from '../../lib/appActive';
 import { startCall } from '../../lib/calls';
 import { dropLocalMessage, setChatVisible, type LocalMessage } from '../../lib/messagesCache';
-import { deleteMessage, editMessage, markReadUpTo, useMessages, usePaired, useSendMessage, useStatuses } from '../../lib/queries';
+import { pickAttachment, PickError, type PickSource } from '../../lib/pickAttachment';
+import { shareAttachment } from '../../lib/shareFile';
+import { cancelUpload, deleteMessage, editMessage, markReadUpTo, type Attach, useMessages, usePaired, useSendMessage, useStatuses } from '../../lib/queries';
 import { getSocket, useLive } from '../../lib/realtime';
 import { useSession } from '../../lib/session';
 import { colors, fonts } from '../../theme';
@@ -35,6 +40,8 @@ export default function Chat() {
   const [menuFor, setMenuFor] = useState<LocalMessage | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [viewing, setViewing] = useState<LocalMessage | null>(null);
   const list = useRef<FlatList<LocalMessage>>(null);
   const input = useRef<TextInputInstance>(null);
   // Черновик, который был в поле до начала редактирования: вернём его после.
@@ -56,10 +63,16 @@ export default function Chat() {
   const lastIncoming = myId ? items.find((m) => m.senderId !== myId) : undefined;
   const unread = lastIncoming && !lastIncoming.readAt ? lastIncoming : null;
   const visible = focused && active;
+  // Открытое фото партнёр удалил у обоих — просмотр закрывается.
+  const viewingLive = viewing ? items.find((m) => m.id === viewing.id && !m.deletedAt) : undefined;
   useEffect(() => {
     setChatVisible(visible);
     return () => setChatVisible(false);
   }, [visible]);
+  // Голосовое не играет дальше, когда ушли из чата.
+  useEffect(() => {
+    if (!focused) stopVoice();
+  }, [focused]);
   useEffect(() => {
     if (visible && myId && unread) markReadUpTo(myId, unread);
   }, [visible, myId, unread?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -114,7 +127,13 @@ export default function Chat() {
 
   const onAction = useCallback(
     (a: MenuAction, m: MessageDto) => {
-      const quote = { id: m.id, senderId: m.senderId, text: m.text.slice(0, 200), deleted: false };
+      const quote: MessageQuote = {
+        id: m.id,
+        senderId: m.senderId,
+        text: (m.text || (m.attachment ? attachmentLabel(m.attachment) : '')).slice(0, 200),
+        deleted: false,
+        ...(m.attachment ? { kind: m.attachment.kind } : null),
+      };
       const leaveEdit = () => {
         if (mode?.kind === 'edit') setText(draftBeforeEdit.current.text);
       };
@@ -163,6 +182,47 @@ export default function Chat() {
       setToast('Сообщение, на которое вы отвечали, удалено');
     }
   }, [quotedDeleted]);
+
+  const share = useCallback((a: ChatAttachment) => {
+    shareAttachment(a).catch((e: Error) => setToast(e.message || 'Не получилось открыть файл'));
+  }, []);
+
+  const onOpenAttachment = useCallback(
+    (m: LocalMessage) => {
+      const a = m.attachment;
+      if (!a) return;
+      if (a.kind === 'image' || a.kind === 'video') setViewing(m);
+      else share(a);
+    },
+    [share],
+  );
+
+  const onCancelUpload = useCallback((m: LocalMessage) => cancelUpload(m), []);
+
+  /** Прикрепить: сразу отправляем, подпись берём из поля ввода. */
+  const sendAttach = useCallback(
+    (attach: Attach) => {
+      const caption = attach.kind === 'voice' ? '' : text.trim();
+      if (caption) setText('');
+      const replyTo = mode?.kind === 'reply' ? mode.quote : null;
+      if (replyTo) setMode(null);
+      void send(caption, { attach, replyTo });
+      list.current?.scrollToOffset({ offset: 0, animated: true });
+    },
+    [send, text, mode],
+  );
+
+  const onPick = useCallback(
+    async (source: PickSource) => {
+      try {
+        const a = await pickAttachment(source);
+        if (a) sendAttach(a);
+      } catch (e) {
+        setToast(e instanceof PickError ? e.message : 'Не получилось выбрать файл');
+      }
+    },
+    [sendAttach],
+  );
 
   const onRetry = useCallback((m: LocalMessage) => send(m.text, { retryOf: m }), [send]);
   const onDiscard = useCallback((m: LocalMessage) => m.clientId && dropLocalMessage(m.clientId), []);
@@ -251,6 +311,8 @@ export default function Chat() {
                     onRetry={onRetry}
                     onDiscard={onDiscard}
                     onQuotePress={onQuotePress}
+                    onOpenAttachment={onOpenAttachment}
+                    onCancelUpload={onCancelUpload}
                   />
                 </View>
               );
@@ -267,15 +329,21 @@ export default function Chat() {
           />
         )}
         <Composer
+          active={focused}
           ref={input}
           value={text}
           onChange={onChange}
           onSubmit={submit}
           mode={mode}
           onCancelMode={() => (mode?.kind === 'edit' ? restoreDraft() : setMode(null))}
+          onAttach={() => setAttachOpen(true)}
+          onVoice={sendAttach}
+          onError={setToast}
         />
       </KeyboardAvoidingView>
-      <MessageMenu m={menuFor} mine={menuFor?.senderId === me?.id} onClose={() => setMenuFor(null)} onAction={onAction} onToast={setToast} />
+      <AttachMenu open={attachOpen} onClose={() => setAttachOpen(false)} onPick={onPick} />
+      <MediaViewer a={viewingLive?.attachment ?? null} caption={viewingLive?.text} onClose={() => setViewing(null)} onShare={share} />
+      <MessageMenu onShareFile={share} m={menuFor} mine={menuFor?.senderId === me?.id} onClose={() => setMenuFor(null)} onAction={onAction} onToast={setToast} />
       <Toast text={toast} onHide={() => setToast(null)} bottom={90} />
     </Screen>
   );
