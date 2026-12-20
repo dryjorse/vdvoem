@@ -101,7 +101,7 @@ function MyCode({ myName, onToast }: { myName?: string; onToast: (t: string) => 
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Button
             style={{ flex: 1 }}
-            title="Поделиться ссылкой"
+            title="Поделиться"
             disabled={!code}
             icon={<IconShare size={18} color="#FFFFFF" />}
             onPress={() => Share.share({ message: `Присоединяйся ко мне во «Вдвоём»: ${link}` })}

@@ -18,7 +18,9 @@ import type {
   UploadedMediaDto,
   WatchSessionDto,
 } from '@vdvoem/shared';
+import { Platform } from 'react-native';
 import { API_URL } from './config';
+import { createUploadProgress } from './uploadProgress';
 import { useSession } from './session';
 
 export class ApiError extends Error {
@@ -81,8 +83,9 @@ export function uploadMedia(
     xhr.open('POST', `${API_URL}/media`);
     const token = useSession.getState().token;
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    const progress = createUploadProgress(Platform.OS === 'android');
     xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
+      if (e.lengthComputable && e.total > 0) onProgress(progress(e.loaded, e.total));
     };
     xhr.onload = () => {
       let data: { message?: string | string[] } | null = null;
