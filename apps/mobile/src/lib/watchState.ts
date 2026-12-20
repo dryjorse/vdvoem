@@ -1,4 +1,4 @@
-import { isNewerWatch, measureClockOffset, type WatchSessionDto } from '@vdvoem/shared';
+import { estimateClockOffset, isNewerWatch, type ClockSample, type WatchSessionDto } from '@vdvoem/shared';
 import { keys, queryClient } from './queryClient';
 import { getSocket } from './realtime';
 import { useClock } from './watchBus';
@@ -21,15 +21,38 @@ export function newestWatch(w: WatchSessionDto | null): WatchSessionDto | null {
 }
 
 let measuring: Promise<void> | null = null;
+/** Лучший замер часов: задержка туда-обратно и когда сделан. Хуже него новый замер не принимаем. */
+let best: { rtt: number; at: number } | null = null;
+const PINGS = 8;
+/** Через столько старый замер можно заменить любым новым (часы телефона понемногу уходят), мс. */
+const BEST_TTL_MS = 10 * 60_000;
 
-/** Меряет разницу часов с сервером несколькими пингами по сокету (как NTP). */
+/**
+ * Меряет разницу часов с сервером несколькими пингами по сокету (как NTP).
+ * Оценку обновляем после каждого ответа (первый же пинг точнее грубой оценки по serverNow,
+ * которая на плохой сети ошибается на секунды), и не заменяем точный замер более шумным.
+ */
 export function syncClock(): Promise<void> {
   if (measuring) return measuring;
   measuring = (async () => {
     const s = getSocket();
     if (!s?.connected) return;
-    const offset = await measureClockOffset(() => s.timeout(3000).emitWithAck('clock:ping'));
-    if (offset !== null) useClock.getState().setMeasured(offset);
+    const samples: ClockSample[] = [];
+    for (let i = 0; i < PINGS; i++) {
+      const t0 = Date.now();
+      try {
+        const server: number = await s.timeout(3000).emitWithAck('clock:ping');
+        samples.push({ t0, t1: Date.now(), server });
+      } catch {
+        continue; // потерянный замер просто пропускаем
+      }
+      const rtt = Math.min(...samples.map((x) => x.t1 - x.t0));
+      const stale = !best || Date.now() - best.at > BEST_TTL_MS;
+      if (stale || rtt <= best!.rtt * 1.5 + 30) {
+        useClock.getState().setMeasured(estimateClockOffset(samples)!);
+        if (stale || rtt < best!.rtt) best = { rtt, at: Date.now() };
+      }
+    }
   })()
     .catch(() => undefined)
     .finally(() => {

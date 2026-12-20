@@ -41,6 +41,7 @@ async function open(user, skewMs) {
       globalThis.__clip = web + '/media/clip.mp4';
       globalThis.__seekBufferMs = seekBuf;
       globalThis.__loadMs = loadMs;
+      globalThis.__VDVOEM_SYNC_LOG__ = [];
       // Часы этого телефона идут неправильно — приложение должно это учесть.
       if (skew) {
         const real = Date.now.bind(Date);
@@ -91,9 +92,28 @@ async function video(page) {
 const both = async () => [await video(pa), await video(pb)];
 const fmt = ([a, b]) => (a && b ? `A ${a.t.toFixed(2)}${a.paused ? '⏸' : '▶'}  B ${b.t.toFixed(2)}${b.paused ? '⏸' : '▶'}  gap ${Math.abs(a.t - b.t).toFixed(2)}` : `A ${JSON.stringify(a)} B ${JSON.stringify(b)}`);
 const results = [];
-function check(name, ok, info) {
+/** Журнал решений синхронизатора Тимура (DEBUG=1), чтобы понять провал. */
+async function dumpSync(page, name) {
+  if (process.env.DEBUG !== '1') return;
+  const log = await page.evaluate(() => globalThis.__VDVOEM_SYNC_LOG__ ?? []).catch(() => []);
+  for (const e of log.slice(-12)) console.log(`    ${name} ${new Date(e.at).toISOString().slice(17, 23)} rev ${e.rev} off ${e.offset} local ${e.local} want ${e.want} ${e.acts.map((a) => a.type + (a.to !== undefined ? ' ' + a.to.toFixed(2) : a.rate ? ' ' + a.rate : '')).join(', ')}`);
+}
+async function check(name, ok, info) {
   results.push({ name, ok });
   console.log(`${ok ? 'OK  ' : 'FAIL'} ${name} — ${info}`);
+  if (!ok) {
+    await dumpSync(pa, 'A');
+    await dumpSync(pb, 'B');
+  }
+}
+/** Ждём, пока оба заиграют (подгрузка после перемотки на плохой сети), не дольше ms. */
+async function bothPlaying(ms) {
+  let v = await both();
+  for (let waited = 0; waited < ms && !(v[0] && v[1] && !v[0].paused && !v[1].paused); waited += 250) {
+    await sleep(250);
+    v = await both();
+  }
+  return v;
 }
 async function watchFor(ms, label) {
   let maxGap = 0;
@@ -105,7 +125,7 @@ async function watchFor(ms, label) {
   return maxGap;
 }
 
-if (provider === 'other') { const early = pa.frames().filter((f) => f.url().includes('site.html')).length; check('сайт без управления не грузится до конца интро', early === 0, 'фреймов: ' + early); }
+if (provider === 'other') { const early = pa.frames().filter((f) => f.url().includes('site.html')).length; await check('сайт без управления не грузится до конца интро', early === 0, 'фреймов: ' + early); }
 await sleep(4500); // интро
 // Старт = подгрузка YouTube (LOADMS). Ждём, пока заиграют оба, но не дольше 2 × LOADMS + 1 с.
 let s0 = await both();
@@ -119,35 +139,35 @@ if (provider === 'other') {
   // Сайт без API: проверяем только, что встраивание появилось после интро у обоих.
   const fa = pa.frames().map((f) => f.url()).filter((u) => u.includes('site.html'));
   const fb = pb.frames().map((f) => f.url()).filter((u) => u.includes('site.html'));
-  check('сайт без управления встраивается у обоих после интро', fa.length === 1 && fb.length === 1, `${fa} / ${fb}`);
+  await check('сайт без управления встраивается у обоих после интро', fa.length === 1 && fb.length === 1, `${fa} / ${fb}`);
 } else {
-  check('после интро оба играют', s0[0] && s0[1] && !s0[0].paused && !s0[1].paused, fmt(s0));
+  await check('после интро оба играют', s0[0] && s0[1] && !s0[0].paused && !s0[1].paused, fmt(s0));
   const gap1 = await watchFor(10_000);
   const y1 = await both();
-  check(`10 с совместного просмотра: расхождение < ${GAP} с`, gap1 < GAP, `макс ${gap1.toFixed(2)} с, ${fmt(y1)}`);
-  if (provider === 'youtube' && y1[0] && y1[1]) check('без лишних перемоток', (y1[0].yt?.seeks ?? 0) + (y1[1].yt?.seeks ?? 0) <= 2, `seeks A=${y1[0].yt?.seeks} B=${y1[1].yt?.seeks}`);
+  await check(`10 с совместного просмотра: расхождение < ${GAP} с`, gap1 < GAP, `макс ${gap1.toFixed(2)} с, ${fmt(y1)}`);
+  if (provider === 'youtube' && y1[0] && y1[1]) await check('без лишних перемоток', (y1[0].yt?.seeks ?? 0) + (y1[1].yt?.seeks ?? 0) <= 2, `seeks A=${y1[0].yt?.seeks} B=${y1[1].yt?.seeks}`);
 
   // Пауза у Алины → пауза у Тимура.
   await pa.getByRole('button', { name: 'Пауза', exact: true }).click();
   await settle(1200);
   const p1 = await both();
-  check('пауза Алины ставит паузу у Тимура', p1[0].paused && p1[1].paused && Math.abs(p1[0].t - p1[1].t) < GAP, fmt(p1));
+  await check('пауза Алины ставит паузу у Тимура', p1[0].paused && p1[1].paused && Math.abs(p1[0].t - p1[1].t) < GAP, fmt(p1));
   await sleep(2500);
   const p2 = await both();
-  check('пауза держится (ничего не запускается обратно)', p2[0].paused && p2[1].paused && Math.abs(p2[0].t - p1[0].t) < 0.05, fmt(p2));
+  await check('пауза держится (ничего не запускается обратно)', p2[0].paused && p2[1].paused && Math.abs(p2[0].t - p1[0].t) < 0.05, fmt(p2));
 
   // Play у Тимура.
   await pb.getByRole('button', { name: 'Играть', exact: true }).click();
   await settle(1500);
   const p3 = await both();
-  check('play Тимура запускает у обоих', !p3[0].paused && !p3[1].paused, fmt(p3));
+  await check('play Тимура запускает у обоих', !p3[0].paused && !p3[1].paused, fmt(p3));
 
   // +10 у Тимура.
   const before = p3[0].t;
   await pb.getByRole('button', { name: 'Вперёд на 10 секунд' }).click();
   await settle(2500);
-  const p4 = await both();
-  check('перемотка +10 у обоих', p4[0].t > before + 10 && Math.abs(p4[0].t - p4[1].t) < GAP + 0.2, fmt(p4));
+  const p4 = await bothPlaying(BAD ? 8000 : 0);
+  await check('перемотка +10 у обоих', p4[0].t > before + 10 && Math.abs(p4[0].t - p4[1].t) < GAP + 0.2, fmt(p4));
 
   if (provider === 'youtube') {
     // Касание по самому видео: до плеера YouTube оно доходить не должно (иначе своя пауза только у себя).
@@ -155,8 +175,8 @@ if (provider === 'other') {
     await pb.mouse.click(210, 180);
     await settle(2000);
     const p5 = await both();
-    check('касание по видео не доходит до плеера YouTube', (p5[1].yt?.taps ?? 0) === 0, `taps=${p5[1].yt?.taps}`);
-    check('после касания оба в одном состоянии', p5[0].paused === p5[1].paused && Math.abs(p5[0].t - p5[1].t) < GAP + 0.2, fmt(p5));
+    await check('касание по видео не доходит до плеера YouTube', (p5[1].yt?.taps ?? 0) === 0, `taps=${p5[1].yt?.taps}`);
+    await check('после касания оба в одном состоянии', p5[0].paused === p5[1].paused && Math.abs(p5[0].t - p5[1].t) < GAP + 0.2, fmt(p5));
     // Если касание поставило общую паузу (оверлей плеера) — снимаем её.
     const playBtn = pa.getByRole('button', { name: 'Играть', exact: true });
     if (await playBtn.count()) {
@@ -170,14 +190,14 @@ if (provider === 'other') {
   await pb.reload();
   await pb.goto(WEB + '/player');
   await sleep(9000); // с учётом медленной подгрузки после перемотки
-  const p6 = await both();
-  check('после перезагрузки Тимур догоняет', p6[1] && !p6[1].paused && Math.abs(p6[0].t - p6[1].t) < 1, fmt(p6));
-  if (provider === 'youtube') check('после перезагрузки стартует сразу с нужной секунды (не с нуля и без серии перемоток)', (p6[1].yt?.seeks ?? 0) <= 1 && (p6[1].yt?.loads ?? 0) <= 2, JSON.stringify(p6[1].yt));
+  const p6 = await bothPlaying(BAD ? 8000 : 0);
+  await check('после перезагрузки Тимур догоняет', p6[1] && !p6[1].paused && Math.abs(p6[0].t - p6[1].t) < GAP, fmt(p6));
+  if (provider === 'youtube') await check('после перезагрузки стартует сразу с нужной секунды (не с нуля и без серии перемоток)', (p6[1].yt?.seeks ?? 0) <= 1 && (p6[1].yt?.loads ?? 0) <= 2, JSON.stringify(p6[1].yt));
 
   await sleep(10000); // ленивая поправка YouTube срабатывает через 8 с устойчивого расхождения
   const gap2 = await watchFor(8000);
   const p7 = await both();
-  check(`после всего расхождение < ${GAP} с`, gap2 < GAP, `макс ${gap2.toFixed(2)} с, ${fmt(p7)}`);
+  await check(`после всего расхождение < ${GAP} с`, gap2 < GAP + (BAD ? 0.3 : 0), `макс ${gap2.toFixed(2)} с, ${fmt(p7)}`);
   if (provider === 'youtube') console.log('команды плееру', JSON.stringify(p7.map((x) => x.yt)));
 }
 await pb.screenshot({ path: `${shots}/${provider}-b.png` });

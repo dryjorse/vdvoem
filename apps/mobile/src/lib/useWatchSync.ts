@@ -49,7 +49,8 @@ export function useWatchSync(session: WatchSessionDto | null | undefined, handle
       {
         // Пауза с экрана блокировки/наушников есть только у файлов и музыки: там её отправляем партнёру.
         // Перемотка YouTube — это подгрузка (0,3–3 с, на плохой сети дольше), поэтому до 2 с догоняем скоростью.
-        config: { detectExternal: ownControls, hardDrift: ownControls ? 1.5 : 2 },
+        // Перемотка YouTube на телефоне обычно грузится 0,5–2 с — начинаем с запаса 1,5 с (лишнее он выждет на паузе), дальше синхронизатор учится сам.
+        config: { detectExternal: ownControls, hardDrift: ownControls ? 1.5 : 2, initialSeekLead: ownControls ? 0 : 1.5 },
         onExternal: (input) => send(input, e),
       },
     );
@@ -69,7 +70,14 @@ export function useWatchSync(session: WatchSessionDto | null | undefined, handle
     syncClock();
     const resync = setInterval(syncClock, CLOCK_RESYNC_MS);
     const id = setInterval(() => {
-      engine.tick();
+      const acts = engine.tick();
+      // Для проверки на стенде (tools/watch-e2e): журнал решений синхронизатора, если его попросили.
+      const log = (globalThis as { __VDVOEM_SYNC_LOG__?: unknown[] }).__VDVOEM_SYNC_LOG__;
+      if (log && acts.length) {
+        const s = engine.getSession();
+        log.push({ at: Date.now(), acts, local: +engine.localTime().toFixed(2), want: +engine.wantTime().toFixed(2), rev: s?.rev, offset: Math.round(engine.clockOffset) });
+        if (log.length > 300) log.shift();
+      }
       const next = { time: engine.localTime(), duration: useWatchProgress.getState().duration, playing: engine.wantPlaying() };
       const prev = useWatchProgress.getState();
       if (Math.abs(prev.time - next.time) >= 0.25 || prev.playing !== next.playing) useWatchProgress.setState(next);

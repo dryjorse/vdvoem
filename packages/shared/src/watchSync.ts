@@ -43,6 +43,8 @@ export interface SyncConfig {
   lazyAfterMs: number;
   /** После перемотки столько не трогаем позицию: плеер подгружает видео, мс. */
   seekGraceMs: number;
+  /** С каким запасом перематывать во время воспроизведения, пока плеер не показал, сколько он грузится, с. */
+  initialSeekLead: number;
   /** Повторяем play/pause не чаще, чем раз в столько, мс. */
   commandRetryMs: number;
   /** Своё нажатие ждёт подтверждения сервера не дольше, мс. Потом верим серверу. */
@@ -62,6 +64,7 @@ export const DEFAULT_SYNC_CONFIG: SyncConfig = {
   lazyDrift: 0.5,
   lazyAfterMs: 8000,
   seekGraceMs: 2500,
+  initialSeekLead: 0,
   commandRetryMs: 1500,
   pendingTimeoutMs: 4000,
   detectExternal: false,
@@ -84,6 +87,13 @@ export interface WatchSyncOptions {
 
 /** Не экстраполируем позицию дальше этого: если плеер замолчал, лучше подождать отчёт. */
 const MAX_EXTRAPOLATE_MS = 2000;
+/**
+ * Если после перемотки/старта с запасом плеер оказался впереди больше чем на HOLD_MIN_S, он стоит на паузе,
+ * пока общее время не догонит (пауза не требует подгрузки, в отличие от перемотки назад). Не дольше HOLD_MAX_S.
+ */
+const HOLD_MIN_S = 0.4;
+const HOLD_MAX_S = 6;
+const HOLD_WINDOW_MS = 10_000;
 /** Перемотки чаще, чем раз в столько, считаются серией: пауза между ними растёт. */
 const SEEK_STREAK_WINDOW_MS = 12_000;
 
@@ -114,10 +124,12 @@ export class WatchSync {
   private lastSeekAt = -Infinity;
   private seekStreak = 0;
   /** Сколько секунд плеер в среднем теряет на перемотке при воспроизведении. Перематываем с запасом. */
-  private seekLead = 0;
+  private seekLead: number;
   private measureLead = false;
   /** С какого момента расхождение непрерывно больше lazyDrift. */
   private driftSince: number | null = null;
+  /** Стоим и ждём общее время до этого момента (мс устройства). */
+  private holdUntil: number | null = null;
 
   constructor(
     private readonly player: SyncPlayer,
@@ -125,6 +137,7 @@ export class WatchSync {
   ) {
     this.now = opts.now ?? Date.now;
     this.config = { ...DEFAULT_SYNC_CONFIG, ...opts.config };
+    this.seekLead = this.config.initialSeekLead;
     this.onExternal = opts.onExternal;
   }
 
@@ -147,6 +160,7 @@ export class WatchSync {
       // Сервер принял наше нажатие (или чьё-то более новое) — дальше верим ему.
       this.pending = null;
     }
+    if (next?.rev !== this.session?.rev) this.holdUntil = null;
     this.session = next;
     return true;
   }
@@ -213,7 +227,7 @@ export class WatchSync {
    * Человек нажал play/pause/перемотку в приложении. Плеер слушается сразу,
    * не дожидаясь сервера; возвращает то, что надо отправить на сервер.
    */
-  intent(action: WatchControlInput['action'], position = this.localTime()): WatchControlInput | null {
+  intent(action: WatchControlInput['action'], position = this.intentPosition()): WatchControlInput | null {
     const s = this.session;
     if (!s || s.stage !== 'playing') return null;
     const now = this.now();
@@ -224,10 +238,28 @@ export class WatchSync {
     const input: WatchControlInput = { action, position: pos, at: now + this.offset };
     const anchor = applyControl(prev, input, now + this.offset);
     this.pending = { anchor, baseRev: s.rev, at: now };
-    if (action === 'seek' || Math.abs(this.localTime() - pos) > this.config.pausedDrift) this.doSeek(pos, now, false);
+    this.holdUntil = null;
+    if (action === 'seek' || Math.abs(this.localTime() - pos) > this.config.pausedDrift) {
+      // Перемотка во время воспроизведения — это подгрузка. Встаём чуть дальше (на выученный запас),
+      // чтобы после подгрузки оказаться там же, где партнёр, а не отстать на время подгрузки.
+      const lead = anchor.playing && action === 'seek' ? this.seekLead : 0;
+      this.doSeek(dur ? Math.min(pos + lead, dur) : pos + lead, now, false);
+      if (anchor.playing) this.measureLead = true;
+    }
     if (anchor.playing) this.doPlay(now);
     else this.doPause(now);
     return input;
+  }
+
+  /**
+   * Позиция для паузы/плея без явной позиции. Обычно — то, что человек видит у себя.
+   * Но если свой плеер заметно отстал (подгружается после перемотки, плохая сеть), берём общую позицию:
+   * иначе пауза отстающего откатывала бы партнёра на несколько секунд назад.
+   */
+  private intentPosition(): number {
+    const local = this.localTime();
+    const want = this.wantTime();
+    return Math.abs(local - want) > this.config.softDrift * 3 ? want : local;
   }
 
   /** Один шаг синхронизации. Возвращает, что сделано (для тестов и отладки). */
@@ -245,6 +277,23 @@ export class WatchSync {
     const st = smp.state;
     const acts: SyncAction[] = [];
     const cfg = this.config;
+
+    // 0. Ждём общее время: после перемотки с запасом оказались впереди.
+    if (this.holdUntil !== null) {
+      if (!wantPlaying || s.sync !== 'full') this.holdUntil = null;
+      else if (now < this.holdUntil) {
+        if (st === 'playing' && now - this.lastPauseCmd > cfg.commandRetryMs) {
+          this.doPause(now);
+          acts.push({ type: 'pause' });
+        }
+        return acts;
+      } else {
+        this.holdUntil = null;
+        this.doPlay(now);
+        acts.push({ type: 'play' });
+        return acts;
+      }
+    }
 
     // 1. Играть или стоять.
     if (wantPlaying) {
@@ -274,6 +323,14 @@ export class WatchSync {
       // Насколько отстали после прошлой перемотки — столько добавим к следующей.
       this.measureLead = false;
       this.seekLead = Math.min(3, Math.max(0, this.seekLead - diff * 0.7));
+    }
+    if (wantPlaying && st === 'playing' && now - this.lastSeekAt < HOLD_WINDOW_MS && diff > HOLD_MIN_S && diff < HOLD_MAX_S) {
+      this.holdUntil = now + diff * 1000;
+      this.driftSince = null;
+      this.doPause(now);
+      acts.push({ type: 'pause' });
+      if (this.rate !== 1 && this.player.setRate) acts.push(this.setRate(1));
+      return acts;
     }
     if (now - this.lastSeekAt > SEEK_STREAK_WINDOW_MS) this.seekStreak = 0;
     const grace = cfg.seekGraceMs * 2 ** Math.min(this.seekStreak, 3);
