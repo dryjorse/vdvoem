@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Post, Put, UseGuards } from '@nestjs/common';
 import {
   LoginSchema,
   OAuthLoginSchema,
@@ -49,5 +49,12 @@ export class AuthController {
   @HttpCode(204)
   async pushToken(@CurrentUser() user: User, @Body(new ZodPipe(PushTokenSchema)) body: { token: string }) {
     await this.push.setToken(user.id, body.token);
+  }
+
+  @Delete('me/push-token')
+  @UseGuards(JwtGuard)
+  @HttpCode(204)
+  async clearPushToken(@CurrentUser() user: User) {
+    await this.push.clearToken(user.id);
   }
 }

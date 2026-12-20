@@ -102,6 +102,8 @@ describe('Пара: от регистрации до чата', () => {
     await http().put('/me/push-token').set(auth(timur)).send({ token: device }).expect(204);
     const owners = await db.select({ id: users.id }).from(users).where(eq(users.pushToken, device));
     expect(owners.map((u) => u.id)).toEqual([timur.user.id]);
+    await http().delete('/me/push-token').set(auth(timur)).expect(204);
+    expect(await db.select({ id: users.id }).from(users).where(eq(users.pushToken, device))).toEqual([]);
 
     // Чат: отправка через сокет с подтверждением, доставка партнёру, без дублей.
     const msgEvt = next<MessageDto>(sA, 'chat:message');

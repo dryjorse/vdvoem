@@ -33,6 +33,15 @@ afterEach(() => {
 });
 
 describe('PushService', () => {
+  it('стирает токен только при UNREGISTERED или неверном токене', async () => {
+    const { isDeadToken } = await load(undefined);
+    expect(isDeadToken('{"error":{"status":"NOT_FOUND","details":[{"errorCode":"UNREGISTERED"}]}}')).toBe(true);
+    expect(isDeadToken('{"error":{"status":"INVALID_ARGUMENT","message":"The registration token is not a valid FCM registration token"}}')).toBe(true);
+    expect(isDeadToken('{"error":{"status":"NOT_FOUND","message":"Requested entity was not found."}}')).toBe(false);
+    expect(isDeadToken('{"error":{"status":"INVALID_ARGUMENT","message":"Invalid JSON payload"}}')).toBe(false);
+    expect(isDeadToken('<html>')).toBe(false);
+  });
+
   it('разбирает ключ как JSON и как base64, мусор — нет', async () => {
     const { parseAccount } = await load(undefined);
     const json = JSON.stringify(account);
@@ -79,6 +88,9 @@ describe('PushService', () => {
     const body = JSON.parse(send.init.body as string);
     expect(body.message.token).toBe('device-token');
     expect(body.message.android.priority).toBe('HIGH');
+    expect(body.message.android.collapse_key).toBe('status');
+    // Два запроса подряд — один OAuth-токен.
+    expect(calls.filter((c) => c.url.includes('oauth2')).length).toBe(1);
     expect(body.message.notification).toBeUndefined();
   });
 
@@ -86,7 +98,10 @@ describe('PushService', () => {
     vi.stubGlobal('fetch', async (url: string) =>
       url.includes('oauth2')
         ? new Response(JSON.stringify({ access_token: 'a', expires_in: 3600 }))
-        : new Response('{"error":{"status":"NOT_FOUND","details":[{"errorCode":"UNREGISTERED"}]}}', { status: 404 }),
+        : new Response(
+            '{"error":{"code":404,"status":"NOT_FOUND","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}',
+            { status: 404 },
+          ),
     );
     const { PushService } = await load(JSON.stringify(account));
     const db = fakeDb('old-token');

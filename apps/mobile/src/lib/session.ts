@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { create } from 'zustand';
 import type { Me } from '@vdvoem/shared';
+import { API_URL } from './config';
 
 const KEY = 'vdvoem.session';
 
@@ -24,7 +25,7 @@ const storage = {
     Platform.OS === 'web' ? Promise.resolve(globalThis.localStorage?.removeItem(KEY)) : SecureStore.deleteItemAsync(KEY),
 };
 
-export const useSession = create<SessionState>((set) => ({
+export const useSession = create<SessionState>((set, get) => ({
   ready: false,
   token: null,
   me: null,
@@ -44,6 +45,11 @@ export const useSession = create<SessionState>((set) => ({
     set({ token, me });
   },
   signOut: async () => {
+    // Этот телефон больше не должен получать статусы партнёра тихими push (виджет).
+    const token = get().token;
+    if (token && Platform.OS === 'android') {
+      void fetch(`${API_URL}/me/push-token`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+    }
     await storage.del();
     set({ token: null, me: null });
   },

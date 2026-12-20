@@ -2,7 +2,6 @@ package app.vdvoem.widget
 
 import android.content.Context
 import android.util.Log
-import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -10,7 +9,6 @@ import com.google.firebase.messaging.RemoteMessage
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.TimeUnit
 
 /**
  * Тихие push от сервера (Firebase Cloud Messaging): партнёр сменил статус — виджет обновляется
@@ -20,14 +18,37 @@ import java.util.concurrent.TimeUnit
 class WidgetPushService : FirebaseMessagingService() {
   override fun onMessageReceived(message: RemoteMessage) {
     val context = applicationContext
+    // Виджета на рабочем столе нет: обновлять нечего (данные передаст приложение при запуске).
+    if (!WidgetRenderer.hasWidgets(context)) return
     when (message.data["type"]) {
       "status" -> {
         val raw = message.data["status"] ?: return
-        val applied = runCatching { applyStatus(context, JSONObject(raw)) }.getOrDefault(false)
-        // Статус не подошёл к сохранённой паре (например, пара сменилась): забрать всё с сервера.
-        if (applied) WidgetRenderer.updateAll(context) else WidgetSync.refreshNow(context, force = false)
+        when (runCatching { applyStatus(context, JSONObject(raw)) }.getOrDefault(Applied.UNKNOWN)) {
+          Applied.YES -> WidgetRenderer.updateAll(context)
+          Applied.NO_SESSION -> Unit
+          // Статус не подошёл к сохранённой паре (например, пара сменилась): забрать всё с сервера.
+          Applied.UNKNOWN -> refreshFromPush(context)
+        }
       }
-      "refresh" -> WidgetSync.refreshNow(context, force = false)
+      "refresh" -> refreshFromPush(context)
+    }
+  }
+
+  /**
+   * Забрать данные прямо сейчас: у обработчика push около 10 секунд и разрешение на сеть даже в Doze,
+   * а WorkManager в Doze ждал бы окна обслуживания. Сервер только что прислал push — он не спит.
+   * Не вышло — обычная фоновая задача.
+   */
+  private fun refreshFromPush(context: Context) {
+    val session = WidgetStore.session(context) ?: return
+    val startedAt = System.currentTimeMillis()
+    try {
+      val data = WidgetApi.fetch(session, connectTimeoutMs = 4_000, readTimeoutMs = 4_000)
+      WidgetApi.save(context, session, data, startedAt)
+      WidgetRenderer.updateAll(context)
+    } catch (e: Exception) {
+      Log.w(TAG, "Обновление по push не удалось, ставлю фоновую задачу", e)
+      WidgetSync.refreshNow(context, force = false)
     }
   }
 
@@ -39,11 +60,13 @@ class WidgetPushService : FirebaseMessagingService() {
   companion object {
     private const val TAG = "VdvoemWidgetPush"
 
-    /** Кладёт статус из push в данные виджета. false — статус не относится к текущей паре. */
-    internal fun applyStatus(context: Context, status: JSONObject): Boolean = synchronized(WidgetStore.lock) {
-      val session = WidgetStore.session(context) ?: return@synchronized true
+    internal enum class Applied { YES, NO_SESSION, UNKNOWN }
+
+    /** Кладёт статус из push в данные виджета. UNKNOWN — статус не относится к сохранённой паре. */
+    internal fun applyStatus(context: Context, status: JSONObject): Applied = synchronized(WidgetStore.lock) {
+      val session = WidgetStore.session(context) ?: return@synchronized Applied.NO_SESSION
       val stored = WidgetStore.data(context)
-      if (!stored.signedIn || !stored.paired) return@synchronized false
+      if (!stored.signedIn || !stored.paired) return@synchronized Applied.UNKNOWN
       val userId = status.optString("userId")
       val mood = status.stringOrNull("mood")
       val text = status.stringOrNull("text")
@@ -57,22 +80,17 @@ class WidgetPushService : FirebaseMessagingService() {
           if ((updatedAt ?: "") >= (stored.myUpdatedAt ?: "")) {
             stored.copy(myMood = mood, myText = text, myUpdatedAt = updatedAt)
           } else stored
-        else -> return@synchronized false
+        else -> return@synchronized Applied.UNKNOWN
       }
       WidgetStore.saveData(context, next)
-      true
+      Applied.YES
     }
 
-    /** Токен устройства FCM или null, если Firebase в этой сборке не настроен. Не с главного потока. */
-    fun token(context: Context): String? {
-      if (FirebaseApp.getApps(context).isEmpty()) return null
-      return runCatching { Tasks.await(FirebaseMessaging.getInstance().token, 20, TimeUnit.SECONDS) }
-        .onFailure { Log.w(TAG, "Нет токена FCM", it) }
-        .getOrNull()
-    }
+    /** Firebase настроен в этой сборке (есть google-services.json). */
+    fun firebaseConfigured(context: Context) = FirebaseApp.getApps(context).isNotEmpty()
 
     /** PUT /me/push-token от имени сохранённой сессии. */
-    fun sendToken(session: WidgetStore.Session, token: String) {
+    private fun sendToken(session: WidgetStore.Session, token: String) {
       runCatching {
         val connection = URL(session.apiUrl + "/me/push-token").openConnection() as HttpURLConnection
         try {

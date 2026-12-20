@@ -103,19 +103,24 @@ function syncAndroidWidget() {
 }
 
 let pushRegisteredFor = '';
+let pushRetryAt = 0;
 
 /**
  * Отдать серверу токен FCM, чтобы смена статуса партнёра сразу обновляла виджет (тихий push).
  * Раз за запуск на каждый вход; без Firebase в сборке токена нет, и ничего не происходит.
  */
 async function registerPush(sessionToken: string) {
-  if (!AndroidWidget || pushRegisteredFor === sessionToken) return;
+  // Старая нативная часть (обновился только JS) не умеет getPushToken.
+  if (typeof AndroidWidget?.getPushToken !== 'function' || pushRegisteredFor === sessionToken) return;
+  if (Date.now() < pushRetryAt) return;
   pushRegisteredFor = sessionToken;
   try {
     const pushToken = await AndroidWidget.getPushToken();
     if (pushToken && useSession.getState().token === sessionToken) await api.setPushToken(pushToken);
   } catch {
-    pushRegisteredFor = ''; // попробуем при следующей синхронизации
+    // Нет сети или Google Play: попробуем при синхронизации не раньше чем через минуту.
+    pushRegisteredFor = '';
+    pushRetryAt = Date.now() + 60_000;
   }
 }
 

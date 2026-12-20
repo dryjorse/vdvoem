@@ -69,8 +69,6 @@ internal object WidgetSync {
 }
 
 class WidgetRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-  private class Unauthorized : Exception()
-
   override suspend fun doWork(): Result {
     val context = applicationContext
     val session = WidgetStore.session(context)
@@ -81,22 +79,13 @@ class WidgetRefreshWorker(context: Context, params: WorkerParameters) : Coroutin
     }
     val startedAt = System.currentTimeMillis()
     return try {
-      val (couple, statuses) = withContext(Dispatchers.IO) {
-        val couple = get(session, "/couple")?.let { if (it == "null") null else JSONObject(it) }
-        val statuses = if (couple?.optJSONObject("partner") != null) get(session, "/status")?.let(::JSONArray) else null
-        couple to statuses
-      }
-      synchronized(WidgetStore.lock) {
-        // Пока шёл запрос, пользователь мог выйти или войти под другим аккаунтом,
-        // а приложение — передать данные свежее этого ответа.
-        if (WidgetStore.session(context) == session && WidgetStore.dataSavedAt(context) < startedAt) {
-          WidgetStore.saveData(context, WidgetData.fromServer(session.meId, couple, statuses))
-        }
-      }
+      // Бесплатный сервер на Render просыпается до минуты.
+      val fresh = withContext(Dispatchers.IO) { WidgetApi.fetch(session, connectTimeoutMs = 30_000, readTimeoutMs = 60_000) }
+      WidgetApi.save(context, session, fresh, startedAt)
       Result.success()
     } catch (e: CancellationException) {
       throw e
-    } catch (_: Unauthorized) {
+    } catch (_: WidgetApi.Unauthorized) {
       // Токен истёк (живёт 30 дней): виджет просит войти, приложение при входе передаст новый.
       val signedOut = synchronized(WidgetStore.lock) {
         val same = WidgetStore.session(context) == session
@@ -123,14 +112,48 @@ class WidgetRefreshWorker(context: Context, params: WorkerParameters) : Coroutin
     }
   }
 
+}
+
+/** Только перерисовка (без сети): снять «обновляю» и пересчитать дни. */
+class WidgetRenderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+  override suspend fun doWork(): Result {
+    WidgetRenderer.updateAll(applicationContext)
+    return Result.success()
+  }
+}
+
+/** Запрос данных виджета с сервера: из воркера и из тихого push. */
+internal object WidgetApi {
+  class Unauthorized : Exception()
+
+  /** GET /couple и, если пара есть, GET /status. Бросает Unauthorized на 401, IOException на сбой сети. */
+  fun fetch(session: WidgetStore.Session, connectTimeoutMs: Int, readTimeoutMs: Int): WidgetData {
+    val couple = get(session, "/couple", connectTimeoutMs, readTimeoutMs)?.let { if (it == "null") null else JSONObject(it) }
+    val statuses = if (couple?.optJSONObject("partner") != null) {
+      get(session, "/status", connectTimeoutMs, readTimeoutMs)?.let(::JSONArray)
+    } else null
+    return WidgetData.fromServer(session.meId, couple, statuses)
+  }
+
+  /**
+   * Записать ответ, если за время запроса пользователь не вышел и не сменил аккаунт,
+   * а приложение не передало данные свежее (запрос начат в startedAt).
+   */
+  fun save(context: Context, session: WidgetStore.Session, data: WidgetData, startedAt: Long) {
+    synchronized(WidgetStore.lock) {
+      if (WidgetStore.session(context) == session && WidgetStore.dataSavedAt(context) < startedAt) {
+        WidgetStore.saveData(context, data)
+      }
+    }
+  }
+
   /** Тело ответа или null для пустого ответа. */
-  private fun get(session: WidgetStore.Session, path: String): String? {
+  private fun get(session: WidgetStore.Session, path: String, connectTimeoutMs: Int, readTimeoutMs: Int): String? {
     val connection = URL(session.apiUrl + path).openConnection() as HttpURLConnection
     try {
       connection.requestMethod = "GET"
-      // Бесплатный сервер на Render просыпается до минуты.
-      connection.connectTimeout = 30_000
-      connection.readTimeout = 60_000
+      connection.connectTimeout = connectTimeoutMs
+      connection.readTimeout = readTimeoutMs
       connection.setRequestProperty("Authorization", "Bearer ${session.token}")
       connection.setRequestProperty("Accept", "application/json")
       val code = connection.responseCode
@@ -142,13 +165,5 @@ class WidgetRefreshWorker(context: Context, params: WorkerParameters) : Coroutin
     } finally {
       connection.disconnect()
     }
-  }
-}
-
-/** Только перерисовка (без сети): снять «обновляю» и пересчитать дни. */
-class WidgetRenderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-  override suspend fun doWork(): Result {
-    WidgetRenderer.updateAll(applicationContext)
-    return Result.success()
   }
 }
