@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Виджет «Вдвоём», компактный вариант (высота до 150dp). Отступы повторены в WidgetRenderer.Dims.
+  Тексты — картинки (WidgetText): лаунчер не грузит шрифты приложения в RemoteViews
+  (TextView в чужом процессе с ограниченным контекстом игнорирует android:fontFamily="@font/...").
+  Только классы, разрешённые в RemoteViews: FrameLayout, LinearLayout, ImageView.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@android:id/background"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/vdvoem_widget_bg"
+  android:clipToOutline="true"
+  android:padding="10dp">
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal">
+
+    <!-- Карточка партнёра: картинка забирает оставшуюся высоту, тексты прижаты вниз. -->
+    <LinearLayout
+      android:layout_width="0dp"
+      android:layout_height="match_parent"
+      android:layout_weight="1"
+      android:background="@drawable/vdvoem_widget_card"
+      android:orientation="vertical"
+      android:padding="10dp">
+
+      <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <ImageView
+          android:id="@+id/vw_partner_image"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_gravity="top|start"
+          android:adjustViewBounds="true"
+          android:maxWidth="48dp"
+          android:maxHeight="48dp"
+          android:scaleType="fitStart"
+          android:importantForAccessibility="no" />
+
+        <LinearLayout
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_gravity="top|end"
+          android:gravity="center_vertical"
+          android:orientation="horizontal">
+
+          <ImageView
+            android:id="@+id/vw_partner_dot"
+            android:layout_width="10dp"
+            android:layout_height="10dp"
+            android:src="@drawable/vdvoem_widget_dot"
+            android:importantForAccessibility="no" />
+
+          <ImageView
+            android:id="@+id/vw_refresh"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_marginStart="2dp"
+            android:padding="3dp"
+            android:src="@drawable/vdvoem_widget_refresh"
+            android:contentDescription="Обновить" />
+        </LinearLayout>
+      </FrameLayout>
+
+      <ImageView
+        android:id="@+id/vw_partner_status"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:adjustViewBounds="true"
+        android:scaleType="fitStart" />
+
+      <ImageView
+        android:id="@+id/vw_partner_meta"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:adjustViewBounds="true"
+        android:scaleType="fitStart" />
+    </LinearLayout>
+
+    <!-- Правая колонка: дни вместе и мой статус. -->
+    <LinearLayout
+      android:id="@+id/vw_side"
+      android:layout_width="0dp"
+      android:layout_height="match_parent"
+      android:layout_marginStart="10dp"
+      android:layout_weight="1"
+      android:orientation="vertical">
+
+      <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@drawable/vdvoem_widget_card_soft"
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp">
+
+        <ImageView
+          android:id="@+id/vw_days"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:adjustViewBounds="true"
+          android:scaleType="fitStart" />
+
+        <ImageView
+          android:id="@+id/vw_days_label"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="2dp"
+          android:adjustViewBounds="true"
+          android:scaleType="fitStart" />
+      </LinearLayout>
+
+      <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="10dp"
+        android:layout_weight="1"
+        android:background="@drawable/vdvoem_widget_card_soft"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingEnd="10dp">
+
+        <ImageView
+          android:id="@+id/vw_my_image"
+          android:layout_width="28dp"
+          android:layout_height="28dp"
+          android:layout_marginEnd="6dp"
+          android:importantForAccessibility="no" />
+
+        <LinearLayout
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:orientation="vertical">
+
+          <ImageView
+            android:id="@+id/vw_my_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:adjustViewBounds="true"
+            android:scaleType="fitStart" />
+
+          <ImageView
+            android:id="@+id/vw_my_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:adjustViewBounds="true"
+            android:scaleType="fitStart" />
+        </LinearLayout>
+      </LinearLayout>
+    </LinearLayout>
+  </LinearLayout>
+</FrameLayout>
