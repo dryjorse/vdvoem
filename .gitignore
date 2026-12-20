@@ -5,4 +5,7 @@ dist/
 .env
 ios/
 android/
+# Нативный код локальных Expo-модулей — исходники, а не результат prebuild.
+!apps/mobile/modules/*/android/
+!apps/mobile/modules/*/ios/
 coverage/

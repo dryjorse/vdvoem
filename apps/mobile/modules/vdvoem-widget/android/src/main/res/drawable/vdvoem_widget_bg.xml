@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- «Тёплый закат»: тот же градиент, что у превью виджета на экране «Мой статус». -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+  <gradient
+    android:type="linear"
+    android:angle="315"
+    android:centerX="0.55"
+    android:centerY="0.55"
+    android:startColor="#3A1D3F"
+    android:centerColor="#8E2A5E"
+    android:endColor="#FF7A59" />
+  <corners android:radius="@dimen/vdvoem_widget_radius" />
+</shape>

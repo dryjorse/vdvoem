@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="vdvoem_widget_label">Вдвоём</string>
+  <string name="vdvoem_widget_description">Статус партнёра, дни вместе и ваш статус</string>
+
+  <color name="vdvoem_widget_ink">#3A1D3F</color>
+  <color name="vdvoem_widget_muted">#7A4E5C</color>
+  <color name="vdvoem_widget_card">#FFFFFF</color>
+  <color name="vdvoem_widget_card_soft">#EBFFFFFF</color>
+
+  <!-- На Android 12+ берутся системные радиусы (values-v31), чтобы совпасть с обрезкой лаунчера. -->
+  <dimen name="vdvoem_widget_radius">24dp</dimen>
+  <dimen name="vdvoem_widget_inner_radius">16dp</dimen>
+</resources>
