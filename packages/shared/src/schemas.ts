@@ -51,17 +51,50 @@ export const SetStatusSchema = z.object({
 });
 export type SetStatusInput = z.infer<typeof SetStatusSchema>;
 
-export const SendMessageSchema = z.object({
-  /** Клиентский id для оптимистичного UI и дедупликации. */
-  clientId: z.string().min(1).max(64),
-  text: z.string().trim().min(1).max(4000),
-  /** Ответ на сообщение. */
-  replyToId: z.uuid().optional(),
-});
+export const SendMessageSchema = z
+  .object({
+    /** Клиентский id для оптимистичного UI и дедупликации. */
+    clientId: z.string().min(1).max(64),
+    /** Подпись к вложению может быть пустой. */
+    text: z.string().trim().max(4000).default(''),
+    /** Ответ на сообщение. */
+    replyToId: z.uuid().optional(),
+    /** id загруженного файла (POST /chat/files). */
+    attachmentId: z.uuid().optional(),
+  })
+  .refine((m) => m.text.length > 0 || !!m.attachmentId, { message: 'Пустое сообщение', path: ['text'] });
 export type SendMessageInput = z.infer<typeof SendMessageSchema>;
 
 export const EditMessageSchema = z.object({ text: z.string().trim().min(1).max(4000) });
 export type EditMessageInput = z.infer<typeof EditMessageSchema>;
+
+/** Что приложение знает о файле, когда загружает его (сервер не разбирает медиа сам). */
+export const ChatFileMetaSchema = z.object({
+  kind: z.enum(['image', 'video', 'voice', 'audio', 'file']),
+  width: z.coerce.number().int().positive().max(20000).optional(),
+  height: z.coerce.number().int().positive().max(20000).optional(),
+  durationMs: z.coerce.number().int().nonnegative().max(24 * 3600_000).optional(),
+  /** JSON-массив чисел 0–1, до 64 значений. */
+  waveform: z
+    .string()
+    .max(2000)
+    .optional()
+    .transform((s, ctx) => {
+      if (!s) return undefined;
+      try {
+        const a = JSON.parse(s);
+        if (Array.isArray(a) && a.length <= 64 && a.every((x) => typeof x === 'number' && x >= 0 && x <= 1)) return a as number[];
+      } catch {
+        /* ниже */
+      }
+      ctx.addIssue({ code: 'custom', message: 'Некорректная волна' });
+      return z.NEVER;
+    }),
+});
+export type ChatFileMeta = z.infer<typeof ChatFileMetaSchema>;
+
+/** Сколько можно загрузить в чат за раз, МБ (сервер может уменьшить переменной CHAT_FILE_MAX_MB). */
+export const CHAT_FILE_MAX_MB = 50;
 
 /** До какого сообщения прочитано: id сообщения или ISO-время. */
 export const MarkReadSchema = z.object({ upTo: z.string().min(1).max(64) });

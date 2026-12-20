@@ -44,6 +44,43 @@ export interface MessageDto {
   deletedAt: string | null;
   /** На какое сообщение это ответ. */
   replyTo: MessageQuote | null;
+  /** Фото, видео, голосовое, музыка или файл. Нет у удалённых. */
+  attachment: ChatAttachment | null;
+}
+
+export type AttachmentKind = 'image' | 'video' | 'voice' | 'audio' | 'file';
+
+/** Вложение сообщения. Файл лежит на сервере (или в S3), ссылку не угадать. */
+export interface ChatAttachment {
+  id: string;
+  kind: AttachmentKind;
+  url: string;
+  name: string;
+  size: number;
+  mime: string;
+  /** Для фото и видео — чтобы сразу занять нужное место в ленте. */
+  width?: number;
+  height?: number;
+  /** Для голосовых, музыки и видео. */
+  durationMs?: number;
+  /** Голосовое: громкость по отрезкам, 0–1. */
+  waveform?: number[];
+}
+
+/** Подпись вложения в цитате и уведомлении: «Фото», «Голосовое сообщение», имя файла. */
+export function attachmentLabel(a: Pick<ChatAttachment, 'kind' | 'name'>): string {
+  switch (a.kind) {
+    case 'image':
+      return 'Фото';
+    case 'video':
+      return 'Видео';
+    case 'voice':
+      return 'Голосовое сообщение';
+    case 'audio':
+      return `Музыка: ${a.name}`;
+    default:
+      return `Файл: ${a.name}`;
+  }
 }
 
 /** Короткая цитата сообщения, на которое отвечают. */
@@ -53,6 +90,8 @@ export interface MessageQuote {
   /** Обрезано до 200 символов; пусто, если сообщение удалено. */
   text: string;
   deleted: boolean;
+  /** Вид вложения цитируемого сообщения (для значка). */
+  kind?: AttachmentKind;
 }
 
 export interface MessagesPage {

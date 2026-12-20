@@ -1,18 +1,25 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { alias } from 'drizzle-orm/pg-core';
 import { and, count, desc, eq, isNull, lt, lte, ne, sql } from 'drizzle-orm';
-import type { EditMessageInput, MessageDto, MessageQuote, MessagesPage, SendMessageInput } from '@vdvoem/shared';
+import { attachmentLabel, type AttachmentKind, type EditMessageInput, type MessageDto, type MessageQuote, type MessagesPage, type SendMessageInput } from '@vdvoem/shared';
 import { DB, type Db } from '../db/db.module.js';
-import { messages, type Message } from '../db/schema.js';
+import { chatFiles, messages, type ChatFile, type Message } from '../db/schema.js';
+import { ChatFilesService, toAttachment } from './chat-files.service.js';
 import { CouplesService } from '../couples/couples.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 
-type Quoted = Pick<Message, 'id' | 'senderId' | 'text' | 'deletedAt'>;
+type Quoted = Pick<Message, 'id' | 'senderId' | 'text' | 'deletedAt'> & { fileKind?: string | null; fileName?: string | null };
 
-const quote = (q: Quoted | null | undefined): MessageQuote | null =>
-  q ? { id: q.id, senderId: q.senderId, text: q.deletedAt ? '' : q.text.slice(0, 200), deleted: !!q.deletedAt } : null;
+function quote(q: Quoted | null | undefined): MessageQuote | null {
+  if (!q) return null;
+  if (q.deletedAt) return { id: q.id, senderId: q.senderId, text: '', deleted: true };
+  const kind = (q.fileKind ?? undefined) as AttachmentKind | undefined;
+  // У фото без подписи в цитате пишем «Фото», у файла — его имя.
+  const text = q.text || (kind ? attachmentLabel({ kind, name: q.fileName ?? '' }) : '');
+  return { id: q.id, senderId: q.senderId, text: text.slice(0, 200), deleted: false, ...(kind ? { kind } : null) };
+}
 
-export const toMessageDto = (m: Message, replyTo?: Quoted | null): MessageDto => ({
+export const toMessageDto = (m: Message, replyTo?: Quoted | null, file?: ChatFile | null): MessageDto => ({
   id: m.id,
   clientId: m.clientId,
   coupleId: m.coupleId,
@@ -23,10 +30,19 @@ export const toMessageDto = (m: Message, replyTo?: Quoted | null): MessageDto =>
   editedAt: m.editedAt?.toISOString() ?? null,
   deletedAt: m.deletedAt?.toISOString() ?? null,
   replyTo: quote(replyTo),
+  attachment: file && !m.deletedAt ? toAttachment(file) : null,
 });
 
 const replied = alias(messages, 'replied');
-const quoteCols = { id: replied.id, senderId: replied.senderId, text: replied.text, deletedAt: replied.deletedAt };
+const repliedFile = alias(chatFiles, 'replied_file');
+const quoteCols = {
+  id: replied.id,
+  senderId: replied.senderId,
+  text: replied.text,
+  deletedAt: replied.deletedAt,
+  fileKind: repliedFile.kind,
+  fileName: repliedFile.name,
+};
 
 @Injectable()
 export class ChatService {
@@ -34,6 +50,7 @@ export class ChatService {
     @Inject(DB) private readonly db: Db,
     @Inject(CouplesService) private readonly couples: CouplesService,
     @Inject(RealtimeService) private readonly rt: RealtimeService,
+    @Inject(ChatFilesService) private readonly files: ChatFilesService,
   ) {}
 
   /**
@@ -47,9 +64,11 @@ export class ChatService {
     const cursorAt = at ? new Date(at) : null;
     if (cursorAt && Number.isNaN(cursorAt.getTime())) throw new BadRequestException('Некорректный курсор');
     const rows = await this.db
-      .select({ m: messages, q: quoteCols })
+      .select({ m: messages, q: quoteCols, f: chatFiles })
       .from(messages)
       .leftJoin(replied, eq(replied.id, messages.replyToId))
+      .leftJoin(repliedFile, eq(repliedFile.id, replied.attachmentId))
+      .leftJoin(chatFiles, eq(chatFiles.id, messages.attachmentId))
       .where(
         and(
           eq(messages.coupleId, couple.id),
@@ -62,7 +81,7 @@ export class ChatService {
       )
       .orderBy(desc(messages.createdAt), desc(messages.id))
       .limit(take + 1);
-    const items = rows.slice(0, take).map((r) => toMessageDto(r.m, r.q?.id ? r.q : null));
+    const items = rows.slice(0, take).map((r) => toMessageDto(r.m, r.q?.id ? (r.q as Quoted) : null, r.f));
     const last = items[items.length - 1];
     return { items, nextBefore: rows.length > take ? `${last.createdAt}|${last.id}` : null };
   }
@@ -81,11 +100,19 @@ export class ChatService {
       });
       if (!replyTo || replyTo.deletedAt) throw new BadRequestException('Сообщение для ответа не найдено');
     }
+    const file = input.attachmentId ? await this.files.claimable(userId, couple.id, input.attachmentId) : null;
     const [row] = await this.db
       .insert(messages)
-      .values({ coupleId: couple.id, senderId: userId, clientId: input.clientId, text: input.text, replyToId: replyTo?.id })
+      .values({
+        coupleId: couple.id,
+        senderId: userId,
+        clientId: input.clientId,
+        text: input.text,
+        replyToId: replyTo?.id,
+        attachmentId: file?.id,
+      })
       .returning();
-    const dto = toMessageDto(row, replyTo);
+    const dto = toMessageDto(row, replyTo && (await this.quoted(replyTo)), file);
     this.rt.toCouple(couple.id, 'chat:message', dto);
     // TODO: push-уведомление партнёру, если он не в сети.
     return dto;
@@ -112,9 +139,11 @@ export class ChatService {
     if (own.deletedAt) return this.withQuote(own);
     const [row] = await this.db
       .update(messages)
-      .set({ text: '', deletedAt: new Date() })
+      .set({ text: '', deletedAt: new Date(), attachmentId: null })
       .where(and(eq(messages.id, own.id), isNull(messages.deletedAt)))
       .returning();
+    // «Удалить у обоих» удаляет и сам файл с сервера.
+    if (row && own.attachmentId) await this.files.remove(own.attachmentId);
     if (!row) return this.withQuote((await this.db.query.messages.findFirst({ where: eq(messages.id, own.id) }))!);
     return this.changed(row);
   }
@@ -130,7 +159,14 @@ export class ChatService {
 
   private async withQuote(m: Message): Promise<MessageDto> {
     const q = m.replyToId ? await this.db.query.messages.findFirst({ where: eq(messages.id, m.replyToId) }) : null;
-    return toMessageDto(m, q);
+    const f = m.attachmentId ? await this.db.query.chatFiles.findFirst({ where: eq(chatFiles.id, m.attachmentId) }) : null;
+    return toMessageDto(m, q && (await this.quoted(q)), f);
+  }
+
+  /** Цитата с видом вложения: «Фото», «Голосовое сообщение». */
+  private async quoted(q: Message): Promise<Quoted> {
+    const f = q.attachmentId ? await this.db.query.chatFiles.findFirst({ where: eq(chatFiles.id, q.attachmentId) }) : null;
+    return { ...q, fileKind: f?.kind ?? null, fileName: f?.name ?? null };
   }
 
   private async changed(row: Message): Promise<MessageDto> {

@@ -76,6 +76,32 @@ export const statuses = pgTable('statuses', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Файлы чата: фото, видео, голосовые, музыка, документы. Сам файл — в хранилище по storageKey. */
+export const chatFiles = pgTable(
+  'chat_files',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    coupleId: uuid('couple_id')
+      .notNull()
+      .references(() => couples.id, { onDelete: 'cascade' }),
+    uploaderId: uuid('uploader_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** «<пара>/<случайные байты>.<расширение>» — ссылку не угадать. */
+    storageKey: varchar('storage_key', { length: 160 }).notNull().unique(),
+    kind: varchar('kind', { length: 8 }).notNull(),
+    name: varchar('name', { length: 160 }).notNull(),
+    mime: varchar('mime', { length: 120 }).notNull(),
+    size: integer('size').notNull(),
+    width: integer('width'),
+    height: integer('height'),
+    durationMs: integer('duration_ms'),
+    waveform: jsonb('waveform').$type<number[]>(),
+    createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [index('chat_files_couple_idx').on(t.coupleId)],
+);
+
 export const messages = pgTable(
   'messages',
   {
@@ -95,12 +121,14 @@ export const messages = pgTable(
     /** Удалено у обоих: текст и вложение стираются, остаётся «Сообщение удалено». */
     deletedAt: timestamp('deleted_at', { withTimezone: true, precision: 3 }),
     replyToId: uuid('reply_to_id').references((): AnyPgColumn => messages.id, { onDelete: 'set null' }),
+    attachmentId: uuid('attachment_id').references(() => chatFiles.id, { onDelete: 'set null' }),
   },
   (t) => [
     index('messages_couple_created_idx').on(t.coupleId, t.createdAt),
     // Быстрый подсчёт непрочитанных.
     // Для ON DELETE SET NULL у ответов и поиска ответов.
     index('messages_reply_to_idx').on(t.replyToId),
+    uniqueIndex('messages_attachment_idx').on(t.attachmentId),
     index('messages_unread_idx').on(t.coupleId).where(sql`${t.readAt} is null`),
   ],
 );
@@ -181,3 +209,5 @@ export const calls = pgTable(
 );
 
 export type Call = typeof calls.$inferSelect;
+
+export type ChatFile = typeof chatFiles.$inferSelect;

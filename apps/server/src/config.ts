@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MEDIA_MAX_MB, MEDIA_TTL_HOURS } from '@vdvoem/shared';
+import { CHAT_FILE_MAX_MB, MEDIA_MAX_MB, MEDIA_TTL_HOURS } from '@vdvoem/shared';
 
 function required(name: string, fallback?: string): string {
   const v = process.env[name] ?? fallback;
@@ -48,6 +48,28 @@ export const config = {
     ttlMs: Number(process.env.MEDIA_TTL_HOURS || MEDIA_TTL_HOURS) * 3600_000,
     /** Адрес сервера для ссылок на файлы. Пусто = берётся из запроса. */
     publicUrl: process.env.PUBLIC_API_URL || null,
+  },
+  /**
+   * Фото, голосовые и файлы из чата. По умолчанию на диске сервера (на Render free диск
+   * стирается при перезапуске — файлы пропадут). Для постоянного хранения задайте S3_*:
+   * подойдёт любое S3-совместимое хранилище (Cloudflare R2, Backblaze B2, Yandex Object Storage).
+   */
+  chatFiles: {
+    dir: process.env.CHAT_FILES_DIR || join(tmpdir(), 'vdvoem-chat'),
+    maxBytes: Number(process.env.CHAT_FILE_MAX_MB || CHAT_FILE_MAX_MB) * 1024 * 1024,
+    /** Сколько всего может занимать одна пара. */
+    coupleQuotaBytes: Number(process.env.CHAT_QUOTA_MB || 1024) * 1024 * 1024,
+    s3: process.env.S3_BUCKET
+      ? {
+          bucket: process.env.S3_BUCKET,
+          endpoint: process.env.S3_ENDPOINT || undefined,
+          region: process.env.S3_REGION || 'auto',
+          accessKeyId: required('S3_ACCESS_KEY_ID'),
+          secretAccessKey: required('S3_SECRET_ACCESS_KEY'),
+          /** Для MinIO и некоторых других хранилищ. */
+          forcePathStyle: process.env.S3_FORCE_PATH_STYLE === 'true',
+        }
+      : null,
   },
   publicAppUrl: process.env.PUBLIC_APP_URL ?? 'https://vdvoem.app',
   /**
