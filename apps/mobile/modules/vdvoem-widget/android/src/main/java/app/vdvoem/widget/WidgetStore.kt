@@ -64,6 +64,10 @@ internal object WidgetStore {
   private const val KEY_ME = "meId"
   private const val KEY_DATA = "data"
   private const val KEY_REFRESHING = "refreshingSince"
+  private const val KEY_SAVED_AT = "dataSavedAt"
+
+  /** Общий замок для «проверить сессию + записать данные» из приложения и воркера. */
+  val lock = Any()
 
   private fun prefs(context: Context) =
     context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -119,8 +123,14 @@ internal object WidgetStore {
       .put("myMood", data.myMood ?: JSONObject.NULL)
       .put("myText", data.myText ?: JSONObject.NULL)
       .put("startedOn", data.startedOn ?: JSONObject.NULL)
-    prefs(context).edit().putString(KEY_DATA, o.toString()).commit()
+    prefs(context).edit()
+      .putString(KEY_DATA, o.toString())
+      .putLong(KEY_SAVED_AT, System.currentTimeMillis())
+      .commit()
   }
+
+  /** Когда данные записаны в последний раз: ответ воркера старее этого момента не нужен. */
+  fun dataSavedAt(context: Context): Long = prefs(context).getLong(KEY_SAVED_AT, 0L)
 
   /** Время нажатия «обновить» (0 — не обновляется). */
   fun refreshingSince(context: Context): Long = prefs(context).getLong(KEY_REFRESHING, 0L)

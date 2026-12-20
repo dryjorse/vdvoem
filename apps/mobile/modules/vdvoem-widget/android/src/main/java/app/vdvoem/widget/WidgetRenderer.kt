@@ -7,9 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import java.text.NumberFormat
@@ -21,14 +19,19 @@ import java.util.TimeZone
 import kotlin.math.max
 import kotlin.math.roundToLong
 
-/** Рисует виджет из сохранённых данных. Вызывается из приложения, воркера и самого провайдера. */
+/**
+ * Рисует виджет из сохранённых данных. Вызывается из приложения, воркера и самого провайдера.
+ * Варианты: компактный (высота до 150dp) и просторный; уже 220dp — только карточка партнёра.
+ */
 internal object WidgetRenderer {
   /** Ширина (dp), меньше которой правая колонка не помещается: остаётся только карточка партнёра. */
   private const val WIDE_MIN_WIDTH = 220f
   /** Высота (dp), с которой берётся просторный вариант. */
   private const val TALL_MIN_HEIGHT = 150f
   /** Через сколько считать, что «обновление» зависло (нет сети), и вернуть обычную иконку. */
-  private const val REFRESH_STALE_MS = 2 * 60 * 1000L
+  const val REFRESH_STALE_MS = 2 * 60 * 1000L
+
+  private val RU: Locale = Locale.forLanguageTag("ru")
 
   // Подписи и цвета настроений — копия MOOD_META из packages/shared/src/moods.ts.
   private val MOOD_LABEL = mapOf(
@@ -81,81 +84,111 @@ internal object WidgetRenderer {
     runCatching { manager.updateAppWidget(widgetId, build(context, manager.getAppWidgetOptions(widgetId))) }
   }
 
+  /** Отступы (dp) — те же, что в layout/vdvoem_widget_*.xml. */
+  private class Dims(
+    val layout: Int,
+    val rootPad: Float,
+    val gap: Float,
+    val cardPad: Float,
+    val sidePadH: Float,
+    val myImage: Float,
+    val status: Float,
+    val meta: Float,
+    val days: Float,
+    val daysLabel: Float,
+    val myLabel: Float,
+    val myStatus: Float
+  )
+
+  private val LARGE = Dims(R.layout.vdvoem_widget_large, 14f, 12f, 12f, 12f, 36f, 16f, 12f, 24f, 12f, 11f, 13f)
+  private val COMPACT = Dims(R.layout.vdvoem_widget_medium, 10f, 10f, 10f, 10f, 28f, 14f, 11f, 17f, 11f, 10f, 12f)
+
+  private const val INK = 0xFF3A1D3F.toInt()
+  private const val MUTED = 0xFF7A4E5C.toInt()
+
+  /**
+   * Один вариант под текущий размер: тексты-картинки рисуются ровно под ширину карточек.
+   * При растягивании виджета система вызывает onAppWidgetOptionsChanged, и он перерисовывается.
+   * В портрете ширина = MIN_WIDTH, высота = MAX_HEIGHT.
+   */
   private fun build(context: Context, options: Bundle?): RemoteViews {
+    val width = (options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0).takeIf { it > 0 }?.toFloat() ?: 250f
+    val height = (options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) ?: 0).takeIf { it > 0 }?.toFloat() ?: 170f
     val data = WidgetStore.data(context)
     val refreshing = WidgetStore.refreshingSince(context).let { it > 0 && System.currentTimeMillis() - it < REFRESH_STALE_MS }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      // Android 12+: система сама выбирает вариант под текущий размер, в том числе при растягивании.
-      return RemoteViews(
-        mapOf(
-          SizeF(110f, 100f) to fill(context, R.layout.vdvoem_widget_medium, false, data, refreshing),
-          SizeF(WIDE_MIN_WIDTH, 100f) to fill(context, R.layout.vdvoem_widget_medium, true, data, refreshing),
-          SizeF(110f, TALL_MIN_HEIGHT) to fill(context, R.layout.vdvoem_widget_large, false, data, refreshing),
-          SizeF(WIDE_MIN_WIDTH, TALL_MIN_HEIGHT) to fill(context, R.layout.vdvoem_widget_large, true, data, refreshing)
-        )
-      )
-    }
-    // До Android 12 размер узнаём из options: в портрете ширина = MIN_WIDTH, высота = MAX_HEIGHT.
-    val width = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
-    val height = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) ?: 0
-    val wide = width == 0 || width >= WIDE_MIN_WIDTH
-    val layout = if (height >= TALL_MIN_HEIGHT) R.layout.vdvoem_widget_large else R.layout.vdvoem_widget_medium
-    return fill(context, layout, wide, data, refreshing)
+    val dims = if (height >= TALL_MIN_HEIGHT) LARGE else COMPACT
+    val wide = width >= WIDE_MIN_WIDTH && data.signedIn && data.paired
+    return fill(context, dims, width, height, wide, data, refreshing)
   }
 
-  private fun fill(context: Context, layout: Int, wide: Boolean, data: WidgetData, refreshing: Boolean): RemoteViews {
-    val views = RemoteViews(context.packageName, layout)
+  private fun fill(context: Context, d: Dims, width: Float, height: Float, wide: Boolean, data: WidgetData, refreshing: Boolean): RemoteViews {
+    val views = RemoteViews(context.packageName, d.layout)
+    val cardWidth = if (wide) (width - 2 * d.rootPad - d.gap) / 2 else width - 2 * d.rootPad
 
+    // Карточка партнёра
+    val status: String
+    val meta: String
+    val mood = data.partnerMood
     when {
-      !data.signedIn -> {
-        views.setViewVisibility(R.id.vw_partner_image, View.INVISIBLE)
-        views.setViewVisibility(R.id.vw_partner_dot, View.GONE)
-        views.setTextViewText(R.id.vw_partner_status, "Войдите в приложение")
-        views.setTextViewText(R.id.vw_partner_meta, "Вдвоём")
-      }
-      !data.paired -> {
-        views.setViewVisibility(R.id.vw_partner_image, View.INVISIBLE)
-        views.setViewVisibility(R.id.vw_partner_dot, View.GONE)
-        views.setTextViewText(R.id.vw_partner_status, "Пригласите партнёра в приложении")
-        views.setTextViewText(R.id.vw_partner_meta, "Вдвоём")
-      }
+      !data.signedIn -> { status = "Войдите в приложение"; meta = "Вдвоём" }
+      !data.paired -> { status = "Пригласите партнёра в приложении"; meta = "Вдвоём" }
       else -> {
-        val mood = data.partnerMood
-        if (mood != null) {
-          views.setViewVisibility(R.id.vw_partner_image, View.VISIBLE)
-          views.setImageViewResource(R.id.vw_partner_image, MOOD_IMAGE[mood] ?: R.drawable.vdvoem_mood_custom)
-          views.setViewVisibility(R.id.vw_partner_dot, View.VISIBLE)
-          views.setInt(R.id.vw_partner_dot, "setColorFilter", Color.parseColor(MOOD_COLOR[mood] ?: "#FF7A59"))
-        } else {
-          views.setViewVisibility(R.id.vw_partner_image, View.INVISIBLE)
-          views.setViewVisibility(R.id.vw_partner_dot, View.GONE)
-        }
-        views.setTextViewText(R.id.vw_partner_status, statusText(mood, data.partnerText) ?: "Ещё не выбрал(а) статус")
-        val time = data.partnerUpdatedAt?.let(::timeLabel)
-        views.setTextViewText(R.id.vw_partner_meta, if (time != null) "${data.partnerName} · $time" else data.partnerName)
+        status = statusText(mood, data.partnerText) ?: "Ещё не выбрал(а) статус"
+        val time = data.partnerUpdatedAt?.let { timeLabel(it) }
+        meta = if (time != null) "${data.partnerName} · $time" else data.partnerName
       }
     }
+    val showMood = data.signedIn && data.paired && mood != null
+    views.setViewVisibility(R.id.vw_partner_image, if (showMood) View.VISIBLE else View.INVISIBLE)
+    views.setViewVisibility(R.id.vw_partner_dot, if (showMood) View.VISIBLE else View.GONE)
+    if (showMood && mood != null) {
+      views.setImageViewResource(R.id.vw_partner_image, MOOD_IMAGE[mood] ?: R.drawable.vdvoem_mood_custom)
+      views.setInt(R.id.vw_partner_dot, "setColorFilter", Color.parseColor(MOOD_COLOR[mood] ?: "#FF7A59"))
+    }
+    val textWidth = cardWidth - 2 * d.cardPad
+    // Две строки статуса, только если над ними остаётся место для персонажа (от 30dp).
+    val cardInner = height - 2 * d.rootPad - 2 * d.cardPad
+    val statusLine = WidgetText.lineHeightDp(context, WidgetText.Font.MANROPE_EXTRABOLD, d.status)
+    val metaLine = WidgetText.lineHeightDp(context, WidgetText.Font.MANROPE_BOLD, d.meta)
+    val statusLines = if (cardInner - metaLine - 2 * statusLine - 6 >= 30) 2 else 1
+    text(context, views, R.id.vw_partner_status, status, WidgetText.Font.MANROPE_EXTRABOLD, d.status, INK, textWidth, statusLines)
+    text(context, views, R.id.vw_partner_meta, meta, WidgetText.Font.MANROPE_BOLD, d.meta, MUTED, textWidth, 1)
 
-    val showSide = wide && data.signedIn && data.paired
-    views.setViewVisibility(R.id.vw_side, if (showSide) View.VISIBLE else View.GONE)
-    if (showSide) {
-      val days = data.startedOn?.let(::daysTogether)
-      views.setTextViewText(R.id.vw_days, days?.let { NumberFormat.getIntegerInstance(Locale("ru")).format(it) } ?: "—")
-      views.setTextViewText(R.id.vw_days_label, days?.let(::daysWord)?.let { "$it вместе" } ?: "дата не указана")
+    // Правая колонка
+    views.setViewVisibility(R.id.vw_side, if (wide) View.VISIBLE else View.GONE)
+    if (wide) {
+      val sideWidth = cardWidth - 2 * d.sidePadH
+      val days = data.startedOn?.let { daysTogether(it) }
+      text(context, views, R.id.vw_days, days?.let { NumberFormat.getIntegerInstance(RU).format(it) } ?: "—",
+        WidgetText.Font.UNBOUNDED_BOLD, d.days, INK, sideWidth, 1)
+      text(context, views, R.id.vw_days_label, days?.let { "${daysWord(it)} вместе" } ?: "дата не указана",
+        WidgetText.Font.MANROPE_BOLD, d.daysLabel, MUTED, sideWidth, 1)
+
       val myMood = data.myMood
-      if (myMood != null) {
-        views.setViewVisibility(R.id.vw_my_image, View.VISIBLE)
-        views.setImageViewResource(R.id.vw_my_image, MOOD_IMAGE[myMood] ?: R.drawable.vdvoem_mood_custom)
-      } else {
-        views.setViewVisibility(R.id.vw_my_image, View.GONE)
-      }
-      views.setTextViewText(R.id.vw_my_status, statusText(myMood, data.myText) ?: "Не выбран")
+      views.setViewVisibility(R.id.vw_my_image, if (myMood != null) View.VISIBLE else View.GONE)
+      if (myMood != null) views.setImageViewResource(R.id.vw_my_image, MOOD_IMAGE[myMood] ?: R.drawable.vdvoem_mood_custom)
+      val myWidth = sideWidth + 2 - (if (myMood != null) d.myImage + 6 else 0f)
+      val sideCard = (height - 2 * d.rootPad - d.gap) / 2
+      val myLabelLine = WidgetText.lineHeightDp(context, WidgetText.Font.MANROPE_BOLD, d.myLabel)
+      val myLine = WidgetText.lineHeightDp(context, WidgetText.Font.MANROPE_EXTRABOLD, d.myStatus)
+      val myLines = if (sideCard - myLabelLine - 2 * myLine - 1 >= 8) 2 else 1
+      text(context, views, R.id.vw_my_label, "Мой статус", WidgetText.Font.MANROPE_BOLD, d.myLabel, MUTED, myWidth, 1)
+      text(context, views, R.id.vw_my_status, statusText(myMood, data.myText) ?: "Не выбран",
+        WidgetText.Font.MANROPE_EXTRABOLD, d.myStatus, INK, myWidth, myLines)
     }
 
     views.setInt(R.id.vw_refresh, "setImageAlpha", if (refreshing) 90 else 255)
     views.setOnClickPendingIntent(R.id.vw_refresh, refreshIntent(context))
     views.setOnClickPendingIntent(android.R.id.background, openAppIntent(context, if (data.paired) "vdvoem://status" else "vdvoem://home"))
     return views
+  }
+
+  private fun text(
+    context: Context, views: RemoteViews, id: Int, value: String, font: WidgetText.Font,
+    sizeDp: Float, color: Int, widthDp: Float, maxLines: Int
+  ) {
+    views.setImageViewBitmap(id, WidgetText.render(context, value, font, sizeDp, color, widthDp, maxLines))
+    views.setContentDescription(id, value)
   }
 
   private fun statusText(mood: String?, text: String?): String? =

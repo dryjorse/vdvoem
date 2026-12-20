@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -23,6 +24,7 @@ import java.util.concurrent.TimeUnit
 internal object WidgetSync {
   private const val PERIODIC = "app.vdvoem.widget.periodic"
   private const val ONCE = "app.vdvoem.widget.once"
+  private const val RERENDER = "app.vdvoem.widget.rerender"
 
   private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
@@ -50,6 +52,15 @@ internal object WidgetSync {
     )
   }
 
+  /**
+   * Перерисовать чуть позже без условий: если «обновить» нажали без сети, иконка не должна
+   * остаться бледной до следующего удачного запроса.
+   */
+  fun rerenderLater(context: Context, delayMs: Long) {
+    val request = OneTimeWorkRequestBuilder<WidgetRenderWorker>().setInitialDelay(delayMs, TimeUnit.MILLISECONDS).build()
+    WorkManager.getInstance(context).enqueueUniqueWork(RERENDER, ExistingWorkPolicy.REPLACE, request)
+  }
+
   fun cancel(context: Context) {
     val wm = WorkManager.getInstance(context)
     wm.cancelUniqueWork(PERIODIC)
@@ -68,22 +79,31 @@ class WidgetRefreshWorker(context: Context, params: WorkerParameters) : Coroutin
       WidgetRenderer.updateAll(context)
       return Result.success()
     }
+    val startedAt = System.currentTimeMillis()
     return try {
       val (couple, statuses) = withContext(Dispatchers.IO) {
         val couple = get(session, "/couple")?.let { if (it == "null") null else JSONObject(it) }
         val statuses = if (couple?.optJSONObject("partner") != null) get(session, "/status")?.let(::JSONArray) else null
         couple to statuses
       }
-      // Пока шёл запрос, пользователь мог выйти или войти под другим аккаунтом.
-      if (WidgetStore.session(context) != session) return Result.success()
-      WidgetStore.saveData(context, WidgetData.fromServer(session.meId, couple, statuses))
+      synchronized(WidgetStore.lock) {
+        // Пока шёл запрос, пользователь мог выйти или войти под другим аккаунтом,
+        // а приложение — передать данные свежее этого ответа.
+        if (WidgetStore.session(context) == session && WidgetStore.dataSavedAt(context) < startedAt) {
+          WidgetStore.saveData(context, WidgetData.fromServer(session.meId, couple, statuses))
+        }
+      }
       Result.success()
+    } catch (e: CancellationException) {
+      throw e
     } catch (_: Unauthorized) {
       // Токен истёк (живёт 30 дней): виджет просит войти, приложение при входе передаст новый.
-      if (WidgetStore.session(context) == session) {
-        WidgetStore.saveSession(context, null)
-        WidgetStore.saveData(context, WidgetData.SIGNED_OUT)
-        WidgetSync.cancel(context)
+      synchronized(WidgetStore.lock) {
+        if (WidgetStore.session(context) == session) {
+          WidgetStore.saveSession(context, null)
+          WidgetStore.saveData(context, WidgetData.SIGNED_OUT)
+          WidgetSync.cancel(context)
+        }
       }
       Result.success()
     } catch (_: Exception) {
@@ -114,5 +134,13 @@ class WidgetRefreshWorker(context: Context, params: WorkerParameters) : Coroutin
     } finally {
       connection.disconnect()
     }
+  }
+}
+
+/** Только перерисовка (без сети): снять «обновляю» и пересчитать дни. */
+class WidgetRenderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+  override suspend fun doWork(): Result {
+    WidgetRenderer.updateAll(applicationContext)
+    return Result.success()
   }
 }

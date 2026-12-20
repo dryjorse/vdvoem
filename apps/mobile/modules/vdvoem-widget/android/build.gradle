@@ -18,4 +18,6 @@ dependencies {
   // Та же версия, что у expo-widgets: 2.10.5 work-runtime-ktx — пустая обёртка над work-runtime,
   // разные версии в графе дали бы дубли классов в release-сборке.
   implementation 'androidx.work:work-runtime-ktx:2.10.5'
+  // ResourcesCompat.getFont: шрифты из res/font и на Android 7.
+  implementation 'androidx.core:core-ktx:1.17.0'
 }

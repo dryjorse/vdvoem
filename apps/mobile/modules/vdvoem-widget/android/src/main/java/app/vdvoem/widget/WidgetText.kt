@@ -1,0 +1,71 @@
+package app.vdvoem.widget
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
+import androidx.core.content.res.ResourcesCompat
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Текст виджета рисуется в картинку шрифтами приложения. Лаунчер раздувает RemoteViews
+ * с ограниченным контекстом, и TextView там не загружает android:fontFamily="@font/...":
+ * получился бы системный Roboto. Картинка в ImageView выглядит одинаково на всех лаунчерах.
+ */
+internal object WidgetText {
+  enum class Font(val res: Int) {
+    UNBOUNDED_BOLD(R.font.vdvoem_unbounded_bold),
+    MANROPE_BOLD(R.font.vdvoem_manrope_bold),
+    MANROPE_EXTRABOLD(R.font.vdvoem_manrope_extrabold)
+  }
+
+  private val cache = HashMap<Font, Typeface>()
+
+  private fun typeface(context: Context, font: Font): Typeface = synchronized(cache) {
+    cache.getOrPut(font) {
+      runCatching { ResourcesCompat.getFont(context, font.res) }.getOrNull() ?: Typeface.DEFAULT_BOLD
+    }
+  }
+
+  private fun paint(context: Context, font: Font, sizeDp: Float, color: Int) = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
+    typeface = typeface(context, font)
+    textSize = sizeDp * context.resources.displayMetrics.density
+    this.color = color
+  }
+
+  /** Высота одной строки в dp: по ней виджет решает, сколько строк влезет. */
+  fun lineHeightDp(context: Context, font: Font, sizeDp: Float): Float {
+    val p = paint(context, font, sizeDp, 0)
+    return (p.fontMetrics.descent - p.fontMetrics.ascent) / context.resources.displayMetrics.density
+  }
+
+  /**
+   * Картинка с текстом не шире widthDp, не больше maxLines строк, с «…» в конце.
+   * Ширина картинки — по самой длинной строке, чтобы ImageView не растягивал её.
+   */
+  fun render(context: Context, text: String, font: Font, sizeDp: Float, color: Int, widthDp: Float, maxLines: Int): Bitmap {
+    val density = context.resources.displayMetrics.density
+    val p = paint(context, font, sizeDp, color)
+    val maxWidth = max(1, (widthDp * density).roundToInt())
+    val layout = StaticLayout.Builder.obtain(text, 0, text.length, p, maxWidth)
+      .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+      .setIncludePad(false)
+      .setMaxLines(max(1, maxLines))
+      .setEllipsize(TextUtils.TruncateAt.END)
+      .setEllipsizedWidth(maxWidth)
+      .build()
+    var lineWidth = 0f
+    for (i in 0 until layout.lineCount) lineWidth = max(lineWidth, layout.getLineWidth(i))
+    val width = ceil(lineWidth).toInt().coerceIn(1, maxWidth)
+    val height = max(1, layout.height)
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    layout.draw(Canvas(bitmap))
+    return bitmap
+  }
+}

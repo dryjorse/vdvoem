@@ -18,25 +18,21 @@ class VdvoemWidgetModule : Module() {
      * token/apiUrl/meId — null, если пользователь не вошёл.
      * coupleJson — JSON CoupleDto или "null"; statusesJson — JSON StatusDto[].
      */
-    Function("setState") { token: String?, apiUrl: String?, meId: String?, coupleJson: String?, statusesJson: String? ->
+    AsyncFunction("setState") { token: String?, apiUrl: String?, meId: String?, coupleJson: String?, statusesJson: String? ->
       val ctx = context
-      if (token == null || apiUrl == null || meId == null) {
-        WidgetStore.saveSession(ctx, null)
-        WidgetStore.saveData(ctx, WidgetData.SIGNED_OUT)
-        WidgetSync.cancel(ctx)
-      } else {
-        WidgetStore.saveSession(ctx, WidgetStore.Session(token, apiUrl, meId))
-        val couple = coupleJson?.takeIf { it != "null" }?.let { runCatching { JSONObject(it) }.getOrNull() }
-        val statuses = statusesJson?.let { runCatching { JSONArray(it) }.getOrNull() }
-        WidgetStore.saveData(ctx, WidgetData.fromServer(meId, couple, statuses))
-        WidgetSync.schedule(ctx)
+      synchronized(WidgetStore.lock) {
+        if (token == null || apiUrl == null || meId == null) {
+          WidgetStore.saveSession(ctx, null)
+          WidgetStore.saveData(ctx, WidgetData.SIGNED_OUT)
+        } else {
+          WidgetStore.saveSession(ctx, WidgetStore.Session(token, apiUrl, meId))
+          val couple = coupleJson?.takeIf { it != "null" }?.let { runCatching { JSONObject(it) }.getOrNull() }
+          val statuses = statusesJson?.let { runCatching { JSONArray(it) }.getOrNull() }
+          WidgetStore.saveData(ctx, WidgetData.fromServer(meId, couple, statuses))
+        }
       }
+      if (token == null) WidgetSync.cancel(ctx) else WidgetSync.schedule(ctx)
       WidgetRenderer.updateAll(ctx)
-    }
-
-    /** Есть ли виджет на рабочем столе. */
-    Function("hasWidgets") {
-      WidgetRenderer.hasWidgets(context)
     }
   }
 }

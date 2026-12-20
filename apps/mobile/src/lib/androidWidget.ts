@@ -11,8 +11,7 @@ type VdvoemWidgetModule = {
     meId: string | null,
     coupleJson: string | null,
     statusesJson: string | null,
-  ): void;
-  hasWidgets(): boolean;
+  ): Promise<void>;
 };
 
 /** null в вебе, в Expo Go и в сборке без модуля. */

@@ -85,16 +85,19 @@ let last = '';
  */
 function syncAndroidWidget() {
   if (!AndroidWidget) return;
-  const { token, me } = useSession.getState();
+  const { ready, token, me } = useSession.getState();
+  // Сессия ещё читается из SecureStore: не «выходим» из виджета на старте.
+  if (!ready) return;
   const couple = queryClient.getQueryData<CoupleDto | null>(keys.couple);
   const statuses = queryClient.getQueryData<StatusDto[]>(keys.statuses);
   // Пока что-то не загрузилось, не затираем то, что виджет уже показывает.
   if (token && me && (couple === undefined || (couple?.partner && statuses === undefined))) return;
-  const args = token && me ? [token, API_URL, me.id, JSON.stringify(couple ?? null), JSON.stringify(statuses ?? [])] : [null, null, null, null, null];
-  const key = JSON.stringify(args);
-  if (key === last) return;
-  last = key;
-  AndroidWidget.setState(...(args as [string | null, string | null, string | null, string | null, string | null]));
+  // Без кэша «то же самое уже отправляли»: фоновая задача могла поменять состояние виджета сама
+  // (например, сбросить истёкший вход), и вызов дешёвый — работает вне JS-потока.
+  const done = token && me
+    ? AndroidWidget.setState(token, API_URL, me.id, JSON.stringify(couple ?? null), JSON.stringify(statuses ?? []))
+    : AndroidWidget.setState(null, null, null, null, null);
+  done.catch(() => {});
 }
 
 /** Обновить виджет. На iOS заодно планируем смену счётчика дней в ближайшие полуночи. */
