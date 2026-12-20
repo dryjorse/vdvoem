@@ -26,13 +26,17 @@ export class WatchController {
   }
 
   @Post()
-  start(@CurrentUser() user: User, @Body(new ZodPipe(StartWatchSchema)) body: StartWatchInput) {
-    return this.watch.start(user.id, body);
+  async start(@CurrentUser() user: User, @Body(new ZodPipe(StartWatchSchema)) body: StartWatchInput) {
+    const session = await this.watch.start(user.id, body);
+    // У нового просмотра свой чат — переписку прошлого стираем сразу.
+    await this.chat.clearFor(user.id);
+    return session;
   }
 
   @Delete()
   @HttpCode(204)
-  end(@CurrentUser() user: User) {
-    return this.watch.end(user.id);
+  async end(@CurrentUser() user: User) {
+    await this.watch.end(user.id);
+    await this.chat.clearFor(user.id);
   }
 }

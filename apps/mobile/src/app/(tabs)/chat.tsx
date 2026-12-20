@@ -38,7 +38,8 @@ export default function Chat() {
   const list = useRef<FlatList<LocalMessage>>(null);
   const input = useRef<TextInputInstance>(null);
   // Черновик, который был в поле до начала редактирования: вернём его после.
-  const draftBeforeEdit = useRef('');
+  const draftBeforeEdit = useRef<{ text: string; mode: ComposerMode }>({ text: '', mode: null });
+  const scrollRetries = useRef(0);
   const typingSent = useRef(false);
   const typingTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -79,6 +80,13 @@ export default function Chat() {
     }, 2500);
   }
 
+  /** Вернуть то, что было в поле до начала редактирования (текст и ответ). */
+  function restoreDraft() {
+    setText(draftBeforeEdit.current.text);
+    setMode(draftBeforeEdit.current.mode);
+    draftBeforeEdit.current = { text: '', mode: null };
+  }
+
   function submit() {
     const t = text.trim();
     if (!t) return;
@@ -90,8 +98,7 @@ export default function Chat() {
     setMode(null);
     if (current?.kind === 'edit') {
       const orig = items.find((m) => m.id === current.quote.id);
-      setText(draftBeforeEdit.current);
-      draftBeforeEdit.current = '';
+      restoreDraft();
       if (!orig || orig.deletedAt) return setToast('Сообщение уже удалено');
       editMessage(orig, t).then((ok) => !ok && setToast('Не удалось изменить сообщение'));
       return;
@@ -109,23 +116,21 @@ export default function Chat() {
     (a: MenuAction, m: MessageDto) => {
       const quote = { id: m.id, senderId: m.senderId, text: m.text.slice(0, 200), deleted: false };
       const leaveEdit = () => {
-        if (mode?.kind !== 'edit') return;
-        setText(draftBeforeEdit.current);
-        draftBeforeEdit.current = '';
+        if (mode?.kind === 'edit') setText(draftBeforeEdit.current.text);
       };
       if (a === 'reply') {
         leaveEdit();
         setMode({ kind: 'reply', quote, name: nameOf(m.senderId) });
       }
       if (a === 'edit') {
-        if (mode?.kind !== 'edit') draftBeforeEdit.current = text;
+        if (mode?.kind !== 'edit') draftBeforeEdit.current = { text, mode };
         setMode({ kind: 'edit', quote });
         setText(m.text);
       }
       if (a === 'delete') {
         if (mode?.quote.id === m.id) {
-          leaveEdit();
-          setMode(null);
+          if (mode.kind === 'edit') restoreDraft();
+          else setMode(null);
         }
         deleteMessage(m).then((ok) => !ok && setToast('Не удалось удалить сообщение'));
         return;
@@ -136,16 +141,28 @@ export default function Chat() {
   );
 
   // Переход к сообщению по цитате: прокручиваем, если оно уже загружено, и подсвечиваем.
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
   const onQuotePress = useCallback(
     (q: MessageQuote) => {
-      const index = items.findIndex((m) => m.id === q.id);
+      const index = itemsRef.current.findIndex((m) => m.id === q.id);
+      scrollRetries.current = 0;
       if (index < 0) return setToast('Сообщение далеко в истории');
       list.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
       setHighlight(q.id);
       setTimeout(() => setHighlight((h) => (h === q.id ? null : h)), 1600);
     },
-    [items],
+    [],
   );
+
+  // Партнёр удалил сообщение, на которое я отвечаю, — убираем плашку ответа.
+  const quotedDeleted = mode?.kind === 'reply' && !!items.find((m) => m.id === mode.quote.id)?.deletedAt;
+  useEffect(() => {
+    if (quotedDeleted) {
+      setMode(null);
+      setToast('Сообщение, на которое вы отвечали, удалено');
+    }
+  }, [quotedDeleted]);
 
   const onRetry = useCallback((m: LocalMessage) => send(m.text, { retryOf: m }), [send]);
   const onDiscard = useCallback((m: LocalMessage) => m.clientId && dropLocalMessage(m.clientId), []);
@@ -212,19 +229,22 @@ export default function Chat() {
             onScrollToIndexFailed={({ index, averageItemLength }) => {
               // Сообщение ещё не измерено: подъезжаем примерно и пробуем точно ещё раз.
               list.current?.scrollToOffset({ offset: index * averageItemLength, animated: true });
-              setTimeout(() => list.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 }), 350);
+              if (scrollRetries.current++ < 2) setTimeout(() => list.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 }), 350);
             }}
             renderItem={({ item, index }) => {
               // Список перевёрнут: index + 1 — более старое сообщение.
               const older = items[index + 1];
+              const newer = items[index - 1];
               const newDay = !older || dayKey(older.createdAt) !== dayKey(item.createdAt);
+              const sameRun = (x?: LocalMessage) => !!x && x.senderId === item.senderId && !x.deletedAt && !item.deletedAt;
               return (
                 <View>
                   {newDay && <DayDivider iso={item.createdAt} />}
                   <Bubble
                     m={item}
                     mine={item.senderId === me?.id}
-                    joinTop={!newDay && older?.senderId === item.senderId && !older.deletedAt && !item.deletedAt}
+                    joinTop={!newDay && sameRun(older)}
+                    joinBottom={sameRun(newer) && dayKey(newer!.createdAt) === dayKey(item.createdAt)}
                     highlighted={highlight === item.id}
                     nameOf={nameOf}
                     onLongPress={setMenuFor}
@@ -252,13 +272,7 @@ export default function Chat() {
           onChange={onChange}
           onSubmit={submit}
           mode={mode}
-          onCancelMode={() => {
-            if (mode?.kind === 'edit') {
-              setText(draftBeforeEdit.current);
-              draftBeforeEdit.current = '';
-            }
-            setMode(null);
-          }}
+          onCancelMode={() => (mode?.kind === 'edit' ? restoreDraft() : setMode(null))}
         />
       </KeyboardAvoidingView>
       <MessageMenu m={menuFor} mine={menuFor?.senderId === me?.id} onClose={() => setMenuFor(null)} onAction={onAction} onToast={setToast} />

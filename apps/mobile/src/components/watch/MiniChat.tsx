@@ -1,5 +1,5 @@
 import { memo, useMemo, useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, Platform, Pressable, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { IconSend } from '../icons';
 import { Tap } from '../ui';
@@ -60,7 +60,8 @@ export const MiniChat = memo(function MiniChat({ sessionId, placeholder }: { ses
             setText('');
           }}
           returnKeyType="send"
-          style={{ flex: 1, minHeight: 44, paddingVertical: 10, borderRadius: 22, paddingHorizontal: 16, backgroundColor: 'rgba(255,255,255,0.1)', color: '#FFFFFF', fontFamily: fonts.semibold, fontSize: 14 }}
+          maxLength={1000}
+          style={{ ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null), flex: 1, minHeight: 44, paddingVertical: 10, borderRadius: 22, paddingHorizontal: 16, backgroundColor: 'rgba(255,255,255,0.1)', color: '#FFFFFF', fontFamily: fonts.semibold, fontSize: 14 }}
         />
         <Tap
           accessibilityRole="button"

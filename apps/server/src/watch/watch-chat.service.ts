@@ -45,6 +45,17 @@ export class WatchChatService implements OnModuleInit, OnModuleDestroy {
     @Inject(RealtimeService) private readonly rt: RealtimeService,
   ) {}
 
+  /** Забыть переписку пары (сеанс закончился или начался новый). */
+  clear(coupleId: string) {
+    this.rooms.delete(coupleId);
+  }
+
+  /** Забыть переписку пары пользователя: сеанс закончили или начали новый. */
+  async clearFor(userId: string) {
+    const couple = await this.couples.findActive(userId);
+    if (couple) this.clear(couple.id);
+  }
+
   /** История текущего сеанса; пусто, если сеанса нет. */
   async history(userId: string): Promise<{ sessionId: string | null; items: WatchChatMessage[] }> {
     const couple = await this.couples.requireActive(userId);
@@ -60,7 +71,7 @@ export class WatchChatService implements OnModuleInit, OnModuleDestroy {
   async send(userId: string, input: WatchChatSendInput): Promise<WatchChatMessage> {
     const couple = await this.couples.requireActive(userId);
     const session = await this.watch.current(userId);
-    if (!session) throw new BadRequestException('Сеанс просмотра уже закончился');
+    if (!session || session.id !== input.sessionId) throw new BadRequestException('Сеанс просмотра уже закончился');
     let room = this.rooms.get(couple.id);
     if (room?.sessionId !== session.id) {
       room = { sessionId: session.id, messages: [], touchedAt: Date.now() };

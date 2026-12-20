@@ -17,6 +17,8 @@ export interface BubbleProps {
   mine: boolean;
   /** Предыдущее (более старое) сообщение того же автора и того же дня. */
   joinTop: boolean;
+  /** Следующее (более новое) сообщение того же автора и того же дня. */
+  joinBottom: boolean;
   highlighted?: boolean;
   nameOf: (senderId: string) => string;
   onLongPress: (m: LocalMessage) => void;
@@ -94,12 +96,14 @@ function Meta({ m, mine }: { m: LocalMessage; mine: boolean }) {
  * Пузырь сообщения. Время и галочки стоят в правом нижнем углу на одной строке с концом текста
  * (как в Telegram): в текст добавлен прозрачный «запас» такой же ширины.
  */
-export const Bubble = memo(function Bubble({ m, mine, joinTop, highlighted, nameOf, onLongPress, onRetry, onDiscard, onQuotePress }: BubbleProps) {
+export const Bubble = memo(function Bubble({ m, mine, joinTop, joinBottom, highlighted, nameOf, onLongPress, onRetry, onDiscard, onQuotePress }: BubbleProps) {
   const deleted = !!m.deletedAt;
-  // Со стороны автора углы подряд идущих сообщений острее — так видно, что это одна серия.
+  // Со стороны автора углы между сообщениями одной серии острее — так видно, что это одна серия.
+  const top = joinTop ? TIGHT : R;
+  const bottom = joinBottom ? TIGHT : R;
   const radius = mine
-    ? { borderTopLeftRadius: R, borderBottomLeftRadius: R, borderTopRightRadius: joinTop ? TIGHT : R, borderBottomRightRadius: TIGHT }
-    : { borderTopRightRadius: R, borderBottomRightRadius: R, borderTopLeftRadius: joinTop ? TIGHT : R, borderBottomLeftRadius: TIGHT };
+    ? { borderTopLeftRadius: R, borderBottomLeftRadius: R, borderTopRightRadius: top, borderBottomRightRadius: bottom }
+    : { borderTopRightRadius: R, borderBottomRightRadius: R, borderTopLeftRadius: top, borderBottomLeftRadius: bottom };
 
   const textColor = mine ? '#FFFFFF' : colors.text;
   // Удалённое своё сообщение показываем светлым, без градиента.
@@ -154,7 +158,7 @@ export const Bubble = memo(function Bubble({ m, mine, joinTop, highlighted, name
           <View
             style={[
               box,
-              { backgroundColor: deleted ? colors.soft : colors.surface },
+              deleted ? { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border } : { backgroundColor: colors.surface },
             ]}
           >
             {content}

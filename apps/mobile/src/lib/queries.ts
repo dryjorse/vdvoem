@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import type { CoupleDto, MessageDto, MessageQuote, SetStatusInput, StatusDto } from '@vdvoem/shared';
 import { api } from './api';
-import { applyRead, applyUpdated, clearUnread, refreshUnread, upsertMessage, type LocalMessage } from './messagesCache';
+import { applyRead, applyUpdated, cachedMessage, clearUnread, localMessages, refreshUnread, upsertMessage, type LocalMessage } from './messagesCache';
 import { keys, queryClient } from './queryClient';
 import { getSocket } from './realtime';
 import { useClock } from './watchBus';
@@ -58,7 +58,9 @@ export function useSendMessage() {
   return useCallback(async (text: string, opts: { replyTo?: MessageQuote | null; retryOf?: LocalMessage } = {}) => {
     if (!me || !couple) return;
     const { retryOf } = opts;
-    const replyTo = opts.replyTo ?? retryOf?.replyTo ?? null;
+    // Цитируемое сообщение успели удалить — отправляем без ответа, иначе сервер не примет.
+    const wanted = opts.replyTo ?? retryOf?.replyTo ?? null;
+    const replyTo = wanted && !wanted.deleted && !cachedMessage(wanted.id)?.deletedAt ? wanted : null;
     const clientId = retryOf?.clientId ?? newClientId();
     const draft: LocalMessage = {
       id: retryOf?.id ?? `local-${clientId}`,
@@ -90,6 +92,13 @@ export function useSendMessage() {
   }, [me, couple]);
 }
 
+/** Перезагрузить историю, не теряя неотправленные сообщения этого устройства. */
+async function refreshKeepingLocal() {
+  const local = localMessages();
+  await queryClient.invalidateQueries({ queryKey: keys.messages });
+  local.forEach(upsertMessage);
+}
+
 /** Изменить свой текст. Показываем сразу; при ошибке возвращаем как было. */
 export async function editMessage(m: MessageDto, text: string): Promise<boolean> {
   const t = text.trim();
@@ -107,7 +116,7 @@ export async function editMessage(m: MessageDto, text: string): Promise<boolean>
     return true;
   } catch {
     // Не возвращаем снимок: сообщение могли удалить с другого устройства. Берём правду с сервера.
-    void queryClient.invalidateQueries({ queryKey: keys.messages });
+    void refreshKeepingLocal();
     return false;
   }
 }
@@ -126,7 +135,7 @@ export async function deleteMessage(m: MessageDto): Promise<boolean> {
     applyUpdated(saved);
     return true;
   } catch {
-    void queryClient.invalidateQueries({ queryKey: keys.messages });
+    void refreshKeepingLocal();
     return false;
   }
 }

@@ -48,7 +48,9 @@ async function load(sessionId: string) {
       // Объединяем: то, что успело прийти по сокету, пока шёл запрос, не теряем.
       const same = (a: WatchChatMessage, b: WatchChatMessage) => a.id === b.id || (a.senderId === b.senderId && a.clientId === b.clientId);
       const extra = st.items.filter((x) => !h.items.some((y) => same(x, y)));
-      const items = [...h.items, ...extra].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      // Подтверждённые — в порядке сервера, ещё не ушедшие — в конце (часы телефона могут врать).
+      const confirmed = [...h.items, ...extra.filter((x) => !x.pending && !x.failed)].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      const items = [...confirmed, ...extra.filter((x) => x.pending || x.failed)];
       return { sessionId, items };
     });
   } catch {
@@ -85,8 +87,9 @@ export function useWatchChat(sessionId: string | null | undefined) {
     try {
       const s = getSocket();
       if (!s?.connected) throw new Error('offline');
-      const res = await s.timeout(8000).emitWithAck('watch:chat', { clientId, text: t });
+      const res = await s.timeout(8000).emitWithAck('watch:chat', { sessionId, clientId, text: t });
       if (!res.ok) throw new Error(res.error);
+      if (res.message.sessionId !== sessionId) throw new Error('session changed');
       upsert(res.message);
     } catch {
       upsert({ ...draft, pending: false, failed: true });

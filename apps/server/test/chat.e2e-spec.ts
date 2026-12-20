@@ -156,8 +156,9 @@ describe('Чат: прочтение и счётчик непрочитанны�
   it('чат просмотра отдельный: не попадает в основной чат и пропадает с концом сеанса', async () => {
     const before = ((await http().get('/messages?limit=100').set(auth(timur)).expect(200)).body as MessagesPage).items.length;
     const unreadBefore = await unread(timur);
+    let sessionId = '00000000-0000-4000-8000-000000000000';
     const watchSay = async (s: Socket, text: string, clientId = `${text}-${Math.random()}`) => {
-      const res = await s.timeout(3000).emitWithAck('watch:chat', { clientId, text });
+      const res = await s.timeout(3000).emitWithAck('watch:chat', { sessionId, clientId, text });
       if (!res.ok) throw new Error(res.error);
       return res.message as WatchChatMessage;
     };
@@ -167,6 +168,9 @@ describe('Чат: прочтение и счётчик непрочитанны�
 
     const first = (await http().post('/watch').set(auth(alina)).send({ url: 'https://youtu.be/dQw4w9WgXcQ' }).expect(201))
       .body as WatchSessionDto;
+    // Сообщение в прошлый (несуществующий) сеанс не уходит в текущий.
+    await expect(watchSay(alinaPhone, 'не туда')).rejects.toThrow('закончился');
+    sessionId = first.id;
     const got = collect<WatchChatMessage>(timurTablet, 'watch:chat');
     const mainGot = collect<MessageDto>(timurTablet, 'chat:message');
     const m1 = await watchSay(alinaPhone, 'смотри, какой момент!', 'same-id');
@@ -187,6 +191,7 @@ describe('Чат: прочтение и счётчик непрочитанны�
     // Новый сеанс — новая пустая история.
     const second = (await http().post('/watch').set(auth(timur)).send({ url: 'https://youtu.be/9bZkp7q19f0' }).expect(201))
       .body as WatchSessionDto;
+    sessionId = second.id;
     expect(((await http().get('/watch/chat').set(auth(alina)).expect(200)).body as { items: unknown[] }).items).toEqual([]);
     const m2 = await watchSay(alinaPhone, 'второй фильм');
     expect(m2.sessionId).toBe(second.id);
@@ -194,7 +199,7 @@ describe('Чат: прочтение и счётчик непрочитанны�
     // Конец сеанса — история исчезает.
     await http().delete('/watch').set(auth(alina)).expect(204);
     expect((await http().get('/watch/chat').set(auth(alina)).expect(200)).body).toEqual({ sessionId: null, items: [] });
-    const empty = await alinaPhone.timeout(3000).emitWithAck('watch:chat', { clientId: 'x', text: '   ' });
+    const empty = await alinaPhone.timeout(3000).emitWithAck('watch:chat', { sessionId, clientId: 'x', text: '   ' });
     expect(empty.ok).toBe(false);
   });
 

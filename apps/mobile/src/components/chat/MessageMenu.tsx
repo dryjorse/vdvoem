@@ -80,10 +80,10 @@ export function MessageMenu({ m, mine, onClose, onAction, onToast }: Props) {
               paddingHorizontal: 13,
               paddingVertical: 8,
               borderRadius: 18,
-              backgroundColor: mine ? colors.pink : colors.soft,
+              backgroundColor: mine ? colors.accent : colors.soft,
             }}
           >
-            <Text numberOfLines={3} style={{ fontFamily: fonts.semibold, fontSize: 14, color: colors.text }}>
+            <Text numberOfLines={3} style={{ fontFamily: fonts.semibold, fontSize: 14, color: mine ? '#FFFFFF' : colors.text }}>
               {m.text}
             </Text>
           </View>

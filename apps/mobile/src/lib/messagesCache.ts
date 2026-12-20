@@ -100,3 +100,9 @@ export function dropLocalMessage(clientId: string) {
     data && { ...data, pages: data.pages.map((p) => ({ ...p, items: p.items.filter((x) => !(x.clientId === clientId && x.id.startsWith('local-'))) })) },
   );
 }
+
+/** Сообщения, которых ещё нет на сервере (отправляются или не ушли). */
+export function localMessages(): LocalMessage[] {
+  const data = queryClient.getQueryData<Data>(keys.messages);
+  return (data?.pages ?? []).flatMap((p) => p.items as LocalMessage[]).filter((m) => m.id.startsWith('local-')).reverse();
+}

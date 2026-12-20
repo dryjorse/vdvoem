@@ -228,6 +228,8 @@ export interface WatchChatMessage {
 }
 
 export const WatchChatSendSchema = z.object({
+  /** Сеанс, в который пишут: если он уже сменился, сообщение не уйдёт в чужой чат. */
+  sessionId: z.uuid(),
   clientId: z.string().min(1).max(64),
   text: z.string().trim().min(1).max(1000),
 });
