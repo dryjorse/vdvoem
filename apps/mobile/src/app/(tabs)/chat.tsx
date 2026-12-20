@@ -12,9 +12,9 @@ import { Mood } from '../../components/Mood';
 import { TypingDots } from '../../components/TypingDots';
 import { Avatar, Screen, Tap } from '../../components/ui';
 import { startCall } from '../../lib/calls';
-import type { LocalMessage } from '../../lib/messagesCache';
 import { markReadUpTo, useMessages, usePaired, useSendMessage, useStatuses } from '../../lib/queries';
 import { useAppActive } from '../../lib/appActive';
+import { setChatVisible, type LocalMessage } from '../../lib/messagesCache';
 import { getSocket, useLive } from '../../lib/realtime';
 import { useSession } from '../../lib/session';
 import { hhmm } from '../../lib/time';
@@ -88,11 +88,17 @@ export default function Chat() {
   // Отмечаем прочитанным, пока чат на экране: при открытии, при новом сообщении
   // партнёра и при возврате в приложение. Свёрнутое приложение ничего не «читает».
   const active = useAppActive();
-  const lastIncoming = items.find((m) => m.senderId !== me?.id);
-  const unreadId = lastIncoming && !lastIncoming.readAt ? lastIncoming.id : null;
+  const myId = me?.id;
+  const lastIncoming = myId ? items.find((m) => m.senderId !== myId) : undefined;
+  const unread = lastIncoming && !lastIncoming.readAt ? lastIncoming : null;
+  const visible = focused && active;
   useEffect(() => {
-    if (focused && active && me && lastIncoming && unreadId) markReadUpTo(me.id, lastIncoming);
-  }, [focused, active, unreadId]); // eslint-disable-line react-hooks/exhaustive-deps
+    setChatVisible(visible);
+    return () => setChatVisible(false);
+  }, [visible]);
+  useEffect(() => {
+    if (visible && myId && unread) markReadUpTo(myId, unread);
+  }, [visible, myId, unread?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function onChange(t: string) {
     setText(t);

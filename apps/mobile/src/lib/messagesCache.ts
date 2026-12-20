@@ -53,10 +53,22 @@ export function hasMessage(m: MessageDto): boolean {
 }
 
 // Счётчик непрочитанных (число с сервера, см. useUnread).
+/** Чат сейчас на экране: входящие сразу прочитываются, бейдж не трогаем. */
+let chatVisible = false;
+export const setChatVisible = (v: boolean) => {
+  chatVisible = v;
+};
+
 export function bumpUnread(delta: number) {
+  if (chatVisible) return;
+  // Ещё не загружено — не выдумываем число, пусть придёт с сервера целиком.
+  if (!queryClient.getQueryData(keys.unread)) return void refreshUnread();
+  // Запрос, начатый до этого сообщения, не должен перезаписать прибавку старым числом.
+  void queryClient.cancelQueries({ queryKey: keys.unread });
   queryClient.setQueryData<{ count: number }>(keys.unread, (d) => ({ count: Math.max(0, (d?.count ?? 0) + delta) }));
 }
 export function clearUnread() {
+  void queryClient.cancelQueries({ queryKey: keys.unread });
   queryClient.setQueryData<{ count: number }>(keys.unread, { count: 0 });
 }
 export function refreshUnread() {

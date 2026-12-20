@@ -1,5 +1,5 @@
 {
-  "id": "037ec2c3-e5ff-47e0-bcba-59a5d8cdcc91",
+  "id": "dd5917fa-440c-42d0-8aea-804ab8ea0990",
   "prevId": "54244907-b807-4b8b-a8df-e5369a542415",
   "version": "7",
   "dialect": "postgresql",
@@ -535,6 +535,22 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "messages_unread_idx": {
+          "name": "messages_unread_idx",
+          "columns": [
+            {
+              "expression": "couple_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"messages\".\"read_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}

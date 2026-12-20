@@ -91,7 +91,11 @@ export const messages = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().default(sql`now()`),
     readAt: timestamp('read_at', { withTimezone: true, precision: 3 }),
   },
-  (t) => [index('messages_couple_created_idx').on(t.coupleId, t.createdAt)],
+  (t) => [
+    index('messages_couple_created_idx').on(t.coupleId, t.createdAt),
+    // Быстрый подсчёт непрочитанных.
+    index('messages_unread_idx').on(t.coupleId).where(sql`${t.readAt} is null`),
+  ],
 );
 
 export type User = typeof users.$inferSelect;

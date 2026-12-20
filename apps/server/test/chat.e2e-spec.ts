@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import pg from 'pg';
 import request from 'supertest';
 import { io, type Socket } from 'socket.io-client';
 import type { AuthResponse, CoupleDto, MessageDto, MessagesPage } from '@vdvoem/shared';
@@ -132,5 +133,23 @@ describe('Чат: прочтение и счётчик непрочитанны�
     } while (before);
     expect(all).toHaveLength(45 + 3 + 1);
     expect(new Set(all.map((m) => m.id)).size).toBe(all.length);
+  });
+
+  it('сообщения с одинаковым временем не теряются между страницами', async () => {
+    // После округления до мс у старых сообщений время может совпасть.
+    const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+    const coupleId = ((await http().get('/couple').set(auth(timur)).expect(200)).body as CoupleDto).id;
+    await pool.query(`update messages set created_at = '2026-01-01T00:00:00.000Z' where couple_id = $1`, [coupleId]);
+    await pool.end();
+    const ids = new Set<string>();
+    let before: string | null = null;
+    do {
+      const q: string = before ? `?limit=5&before=${encodeURIComponent(before)}` : '?limit=5';
+      const page = (await http().get(`/messages${q}`).set(auth(timur)).expect(200)).body as MessagesPage;
+      page.items.forEach((m) => ids.add(m.id));
+      before = page.nextBefore;
+    } while (before);
+    expect(ids.size).toBe(45 + 3 + 1);
+    await http().get('/messages?before=garbage').set(auth(timur)).expect(400);
   });
 });
