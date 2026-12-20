@@ -61,7 +61,8 @@ export default function GameScreen() {
     <Screen edges={['top', 'bottom']}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 }}>
         <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/games'))} />
-        <Text numberOfLines={2} style={{ flex: 1, fontFamily: fonts.display, fontSize: 17, lineHeight: 22, color: colors.text }}>
+        {/* Одна строка: крупное название и так есть на карточке игры, а в шапке перенос выглядит криво. */}
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ flex: 1, fontFamily: fonts.extrabold, fontSize: 17, lineHeight: 22, color: colors.text }}>
           {meta.title}
         </Text>
         <HeartsPill hearts={q.data?.hearts} />

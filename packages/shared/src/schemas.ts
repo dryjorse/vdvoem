@@ -58,4 +58,8 @@ export const SendMessageSchema = z.object({
 });
 export type SendMessageInput = z.infer<typeof SendMessageSchema>;
 
+/** До какого сообщения прочитано: id сообщения или ISO-время. */
+export const MarkReadSchema = z.object({ upTo: z.string().min(1).max(64) });
+export type MarkReadInput = z.infer<typeof MarkReadSchema>;
+
 export const PushTokenSchema = z.object({ token: z.string().min(1).max(256) });

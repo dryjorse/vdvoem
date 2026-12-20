@@ -1,11 +1,14 @@
-import { useMessages } from './queries';
-import { useSession } from './session';
+import { useQuery } from '@tanstack/react-query';
+import { api } from './api';
+import { usePaired } from './queries';
+import { keys } from './queryClient';
 
-/** Непрочитанные сообщения от партнёра в загруженной истории. */
+/**
+ * Непрочитанные сообщения партнёра. Число считает сервер по всей истории;
+ * события сокета сдвигают его сразу (messagesCache), при переподключении оно перезапрашивается.
+ */
 export function useUnread(): number {
-  const me = useSession((s) => s.me?.id);
-  const { data } = useMessages();
-  let n = 0;
-  for (const p of data?.pages ?? []) for (const m of p.items) if (m.senderId !== me && !m.readAt) n++;
-  return n;
+  const paired = usePaired();
+  const { data } = useQuery({ queryKey: keys.unread, queryFn: api.unreadCount, enabled: !!paired });
+  return paired ? (data?.count ?? 0) : 0;
 }

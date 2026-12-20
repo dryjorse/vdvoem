@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Text, TextInput } from '../../components/text';
 import Animated, { FadeIn, FadeInUp, LinearTransition } from 'react-native-reanimated';
@@ -12,8 +12,9 @@ import { Mood } from '../../components/Mood';
 import { TypingDots } from '../../components/TypingDots';
 import { Avatar, Screen, Tap } from '../../components/ui';
 import { startCall } from '../../lib/calls';
-import type { LocalMessage } from '../../lib/messagesCache';
-import { useMessages, usePaired, useSendMessage, useStatuses } from '../../lib/queries';
+import { markReadUpTo, useMessages, usePaired, useSendMessage, useStatuses } from '../../lib/queries';
+import { useAppActive } from '../../lib/appActive';
+import { setChatVisible, type LocalMessage } from '../../lib/messagesCache';
 import { getSocket, useLive } from '../../lib/realtime';
 import { useSession } from '../../lib/session';
 import { hhmm } from '../../lib/time';
@@ -84,11 +85,20 @@ export default function Chat() {
 
   const items = useMemo(() => (q.data?.pages ?? []).flatMap((p) => p.items as LocalMessage[]), [q.data]);
 
-  // Отмечаем прочитанным, когда чат открыт и пришло новое сообщение партнёра.
-  const lastIncoming = items.find((m) => m.senderId !== me?.id);
+  // Отмечаем прочитанным, пока чат на экране: при открытии, при новом сообщении
+  // партнёра и при возврате в приложение. Свёрнутое приложение ничего не «читает».
+  const active = useAppActive();
+  const myId = me?.id;
+  const lastIncoming = myId ? items.find((m) => m.senderId !== myId) : undefined;
+  const unread = lastIncoming && !lastIncoming.readAt ? lastIncoming : null;
+  const visible = focused && active;
   useEffect(() => {
-    if (focused && lastIncoming && !lastIncoming.readAt) getSocket()?.emit('chat:read', lastIncoming.createdAt);
-  }, [focused, lastIncoming]);
+    setChatVisible(visible);
+    return () => setChatVisible(false);
+  }, [visible]);
+  useEffect(() => {
+    if (visible && myId && unread) markReadUpTo(myId, unread);
+  }, [visible, myId, unread?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function onChange(t: string) {
     setText(t);
@@ -160,12 +170,19 @@ export default function Chat() {
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
             <ActivityIndicator color={colors.accent} />
           </View>
+        ) : items.length === 0 && !partnerTyping ? (
+          // Пустое состояние вне перевёрнутого списка: иначе на Android оно отражается зеркально.
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 32 }}>
+            <Mood mood="love" size={110} />
+            <Text style={{ textAlign: 'center', fontFamily: fonts.extrabold, fontSize: 17, color: colors.text }}>Здесь начнётся ваша переписка</Text>
+            <Text style={{ textAlign: 'center', fontFamily: fonts.regular, fontSize: 14, color: colors.textSecondary }}>Напишите что-нибудь тёплое</Text>
+          </View>
         ) : (
           <FlatList
             inverted
             data={items}
             keyExtractor={(m) => m.clientId ?? m.id}
-            contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 12, flexGrow: 1 }}
+            contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 12 }}
             renderItem={({ item }) => (
               <Bubble m={item} mine={item.senderId === me?.id} onRetry={() => send(item.text, item)} />
             )}
@@ -178,13 +195,6 @@ export default function Chat() {
                 </Animated.View>
               ) : undefined
             }
-            ListEmptyComponent={
-              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, transform: [{ scaleY: -1 }], paddingVertical: 40, paddingHorizontal: 8 }}>
-                <Mood mood="love" size={110} />
-                <Text style={{ textAlign: 'center', fontFamily: fonts.extrabold, fontSize: 17, color: colors.text }}>Здесь начнётся ваша переписка</Text>
-                <Text style={{ textAlign: 'center', fontFamily: fonts.regular, fontSize: 14, color: colors.textSecondary }}>Напишите что-нибудь тёплое</Text>
-              </View>
-            }
           />
         )}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingHorizontal: 16, paddingVertical: 10 }}>
@@ -195,6 +205,8 @@ export default function Chat() {
             placeholderTextColor="#B9909B"
             accessibilityLabel="Сообщение"
             multiline
+            // На вебе многострочное поле по умолчанию в две строки — выше кнопки отправки.
+            {...(Platform.OS === 'web' ? { numberOfLines: 1 } : null)}
             maxLength={4000}
             style={{
               flex: 1,
@@ -209,6 +221,7 @@ export default function Chat() {
               paddingBottom: 13,
               fontFamily: fonts.semibold,
               fontSize: 15,
+              lineHeight: 20,
               color: colors.text,
             }}
           />
