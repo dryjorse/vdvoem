@@ -116,6 +116,100 @@ describe('WatchSync: воспроизведение', () => {
     expect(Math.abs(w.player.t - w.sync.wantTime())).toBeLessThan(0.5);
   });
 
+  it('YouTube со сменой скорости (порог 2 с): отставание 1,5 с догоняет скоростью, без перемоток', () => {
+    const w = world({ seekBufferMs: 2500, startBufferMs: 0 }, { hardDrift: 2 });
+    w.sync.setSession(session());
+    w.run(3000);
+    w.player.t -= 1.5; // подгрузка на плохой сети
+    w.run(40_000);
+    expect(w.player.count('seek')).toBe(0);
+    expect(w.player.log).toContain('rate 1.1'); // больше секунды — догоняет быстрее
+    expect(Math.abs(w.player.t - w.sync.wantTime())).toBeLessThan(0.35);
+  });
+
+  it('если плеер не принял скорость, всё равно выравнивается редкими перемотками', () => {
+    const w = world({ ignoreRate: true, seekBufferMs: 800, startBufferMs: 0 }, { hardDrift: 2 });
+    w.sync.setSession(session());
+    w.run(3000);
+    w.player.t -= 1;
+    w.run(15_000);
+    expect(w.player.count('seek')).toBe(0); // сначала пробует скоростью
+    w.run(60_000); // вторая ленивая перемотка — уже с выученным запасом на подгрузку
+    expect(w.player.count('seek')).toBeGreaterThanOrEqual(1);
+    expect(w.player.count('seek')).toBeLessThanOrEqual(3);
+    expect(Math.abs(w.player.t - w.sync.wantTime())).toBeLessThan(0.6);
+  });
+
+  it('опоздавший (плеер ещё не запущен) встаёт на общую позицию до старта, а не после', () => {
+    const w = world({ startBufferMs: 1500, seekBufferMs: 1500 }, { hardDrift: 2 });
+    w.sync.setSession(session({ position: 300, anchorAt: T0 - 1000 }));
+    w.run(600);
+    // Первая команда — перемотка, потом play: видео сразу грузится с нужной секунды.
+    expect(w.player.log.slice(0, 2)).toEqual(['seek 301.30', 'play']);
+    w.run(20_000);
+    expect(w.player.count('seek')).toBeLessThanOrEqual(2);
+    expect(Math.abs(w.player.t - w.sync.wantTime())).toBeLessThan(0.5);
+  });
+
+  it('перемотка с запасом больше подгрузки: встаёт на паузу и ждёт общее время, без перемотки назад', () => {
+    const w = world({ seekBufferMs: 300, startBufferMs: 300 }, { hardDrift: 2, initialSeekLead: 1.5 });
+    w.sync.setSession(session({ position: 120, anchorAt: T0 - 1000 }));
+    w.run(1500);
+    expect(w.player.count('seek')).toBe(1); // старт с запасом
+    expect(w.player.count('pause')).toBe(1); // оказался впереди на ~1,2 с — подождал
+    w.run(20_000);
+    expect(w.player.count('seek')).toBe(1);
+    expect(w.player.state).toBe('playing');
+    expect(Math.abs(w.player.t - w.sync.wantTime())).toBeLessThan(0.35);
+  });
+
+  it('ожидание не сбрасывается подтверждением своей же перемотки (эхо с сервера)', () => {
+    const w = world({ seekBufferMs: 300, startBufferMs: 0 }, { hardDrift: 2, initialSeekLead: 1.5 });
+    w.sync.setSession(session());
+    w.run(3000);
+    const input = w.sync.intent('seek', w.sync.localTime() + 30)!;
+    w.run(700); // подгрузка закончилась, впереди на ~1 с — стоим
+    const pausesBefore = w.player.count('pause');
+    expect(pausesBefore).toBe(1);
+    w.sync.confirm({ ...w.sync.getSession()!, rev: 2, position: input.position, anchorAt: input.at! }); // ответ сервера пришёл поздно
+    w.run(5000);
+    expect(w.player.count('pause')).toBe(1); // никакого «играть-пауза-играть»
+    expect(w.player.count('play')).toBe(3); // старт, play при своей перемотке, конец ожидания
+    expect(Math.abs(w.player.t - w.sync.wantTime())).toBeLessThan(0.35);
+  });
+
+  it('быстрые перемотки: запас уменьшается, а не растёт', () => {
+    const w = world({ seekBufferMs: 300, startBufferMs: 0 }, { hardDrift: 2, initialSeekLead: 1.5 });
+    w.sync.setSession(session());
+    w.run(3000);
+    for (let k = 0; k < 4; k++) {
+      const input = w.sync.intent('seek', w.sync.localTime() + 30)!;
+      w.sync.confirm({ ...w.sync.getSession()!, rev: 2 + k, position: input.position, anchorAt: input.at! });
+      w.run(8000);
+    }
+    const pausesLast = w.player.count('pause');
+    const input = w.sync.intent('seek', w.sync.localTime() + 30)!;
+    w.sync.confirm({ ...w.sync.getSession()!, rev: 10, position: input.position, anchorAt: input.at! });
+    w.run(8000);
+    // Запас выучен ~0,3 с: последняя перемотка уже без заметного ожидания.
+    expect(w.player.count('pause')).toBe(pausesLast);
+    expect(Math.abs(w.player.t - w.sync.wantTime())).toBeLessThan(0.4);
+  });
+
+  it('своя перемотка на медленной сети: со второго раза попадает в общее время', () => {
+    const w = world({ seekBufferMs: 2500, startBufferMs: 0 }, { hardDrift: 2, initialSeekLead: 0.5 });
+    w.sync.setSession(session());
+    w.run(5000);
+    for (const k of [1, 2]) {
+      const input = w.sync.intent('seek', w.sync.localTime() + 30)!;
+      w.sync.confirm({ ...w.sync.getSession()!, rev: 1 + k, position: input.position, anchorAt: input.at! });
+      w.run(5000);
+    }
+    // После второй перемотки запас уже выучен: отставание меньше порога мягкой подгонки ×2.
+    expect(Math.abs(w.player.t - w.sync.wantTime())).toBeLessThan(0.6);
+    expect(w.player.state).toBe('playing');
+  });
+
   it('на паузе плеер стоит, команда pause не повторяется каждый тик', () => {
     const w = world({ startBufferMs: 0 });
     w.sync.setSession(session());
@@ -174,6 +268,25 @@ describe('WatchSync: свои нажатия и эхо', () => {
     w.sync.confirm(session({ rev: 2, playing: false, position: input.position, anchorAt: input.at! }));
     w.run(5000);
     expect(w.player.state).toBe('paused');
+  });
+
+  it('пауза отстающего (подгружается после перемотки) ставится на общую позицию, а не откатывает партнёра', () => {
+    const w = world({ startBufferMs: 0, seekBufferMs: 3000 });
+    w.sync.setSession(session());
+    w.run(10_000);
+    w.player.seek(w.player.t); // подгрузка 3 с: свой плеер стоит, общее время идёт
+    w.run(2500);
+    const want = w.sync.wantTime();
+    const input = w.sync.intent('pause')!;
+    expect(Math.abs(input.position - want)).toBeLessThan(0.1);
+  });
+
+  it('пауза в синхроне ставится там, где видео у самого человека', () => {
+    const w = world({ startBufferMs: 0 });
+    w.sync.setSession(session());
+    w.run(10_000);
+    const input = w.sync.intent('pause')!;
+    expect(Math.abs(input.position - w.sync.localTime())).toBeLessThan(0.01);
   });
 
   it('если сервер не принял нажатие — возвращается к общему состоянию', () => {

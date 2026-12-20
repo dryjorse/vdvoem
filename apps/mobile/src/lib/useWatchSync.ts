@@ -43,13 +43,17 @@ export function useWatchSync(session: WatchSessionDto | null | undefined, handle
         play: () => handle.current?.play(),
         pause: () => handle.current?.pause(),
         seek: (t) => handle.current?.seek(t),
-        // YouTube меняет скорость только шагами 0.25 — для него подгонка только перемоткой.
-        setRate: ownControls ? (r) => handle.current?.setRate?.(r) : undefined,
+        // И файлы, и YouTube (шагами 0.05) умеют менять скорость: мелкое расхождение правим ей, без перемоток.
+        setRate: (r) => handle.current?.setRate?.(r),
       },
       {
         // Пауза с экрана блокировки/наушников есть только у файлов и музыки: там её отправляем партнёру.
-        // Без смены скорости (YouTube) остаётся только перемотка — порог ниже, чтобы не жить с отставанием в секунду.
-        config: { detectExternal: ownControls, hardDrift: ownControls ? 1.5 : 1.0 },
+        // Перемотка YouTube — это подгрузка (0,3–3 с, на плохой сети дольше), поэтому до 2 с догоняем скоростью.
+        // Перемотка YouTube на телефоне обычно грузится 0,5–2 с — начинаем с запаса 1,5 с (лишнее он выждет на паузе), дальше синхронизатор учится сам.
+        // У YouTube скорость не больше ±5 %: на 1.1 звук заметно «плывёт». Крупнее — перемоткой с запасом и ожиданием.
+        config: ownControls
+          ? { detectExternal: true, hardDrift: 1.5 }
+          : { detectExternal: false, hardDrift: 1.5, maxRateStep: 0.05, initialSeekLead: 1.5 },
         onExternal: (input) => send(input, e),
       },
     );
@@ -69,7 +73,14 @@ export function useWatchSync(session: WatchSessionDto | null | undefined, handle
     syncClock();
     const resync = setInterval(syncClock, CLOCK_RESYNC_MS);
     const id = setInterval(() => {
-      engine.tick();
+      const acts = engine.tick();
+      // Для проверки на стенде (tools/watch-e2e): журнал решений синхронизатора, если его попросили.
+      const log = (globalThis as { __VDVOEM_SYNC_LOG__?: unknown[] }).__VDVOEM_SYNC_LOG__;
+      if (log && acts.length) {
+        const s = engine.getSession();
+        log.push({ at: Date.now(), acts, local: +engine.localTime().toFixed(2), want: +engine.wantTime().toFixed(2), rev: s?.rev, offset: Math.round(engine.clockOffset) });
+        if (log.length > 300) log.shift();
+      }
       const next = { time: engine.localTime(), duration: useWatchProgress.getState().duration, playing: engine.wantPlaying() };
       const prev = useWatchProgress.getState();
       if (Math.abs(prev.time - next.time) >= 0.25 || prev.playing !== next.playing) useWatchProgress.setState(next);

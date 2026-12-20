@@ -202,7 +202,7 @@ export function expectedPosition(s: WatchAnchor, now: number, clockOffset = 0): 
 export async function measureClockOffset(
   ping: () => Promise<number>,
   now: () => number = Date.now,
-  count = 5,
+  count = 8,
 ): Promise<number | null> {
   const samples: ClockSample[] = [];
   for (let i = 0; i < count; i++) {

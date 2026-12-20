@@ -7,7 +7,7 @@ export const YouTubeSurface = memo(
   forwardRef<VideoHandle, SurfaceProps>(function YouTubeSurface({ session, onSample }, ref) {
     const frame = useRef<HTMLIFrameElement | null>(null);
     const post = (cmd: string, arg?: number) => frame.current?.contentWindow?.postMessage(JSON.stringify({ cmd, arg }), '*');
-    useImperativeHandle(ref, () => ({ play: () => post('play'), pause: () => post('pause'), seek: (t) => post('seek', t) }));
+    useImperativeHandle(ref, () => ({ play: () => post('play'), pause: () => post('pause'), seek: (t) => post('seek', t), setRate: (r) => post('rate', r) }));
     useEffect(() => {
       const h = (e: MessageEvent) => {
         if (e.source !== frame.current?.contentWindow) return;
@@ -28,7 +28,8 @@ export const YouTubeSurface = memo(
       ref: frame,
       srcDoc: html,
       allow: 'autoplay; encrypted-media',
-      style: { border: 0, width: '100%', height: '100%', background: '#000' },
+      // Как в приложении: касания до плеера YouTube не доходят, управление только нашими кнопками.
+      style: { border: 0, width: '100%', height: '100%', background: '#000', pointerEvents: 'none' },
     });
   }),
 );
