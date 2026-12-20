@@ -116,6 +116,41 @@ describe('WatchSync: воспроизведение', () => {
     expect(Math.abs(w.player.t - w.sync.wantTime())).toBeLessThan(0.5);
   });
 
+  it('YouTube со сменой скорости (порог 2 с): отставание 1,5 с догоняет скоростью, без перемоток', () => {
+    const w = world({ seekBufferMs: 2500, startBufferMs: 0 }, { hardDrift: 2 });
+    w.sync.setSession(session());
+    w.run(3000);
+    w.player.t -= 1.5; // подгрузка на плохой сети
+    w.run(40_000);
+    expect(w.player.count('seek')).toBe(0);
+    expect(w.player.log).toContain('rate 1.1'); // больше секунды — догоняет быстрее
+    expect(Math.abs(w.player.t - w.sync.wantTime())).toBeLessThan(0.35);
+  });
+
+  it('если плеер не принял скорость, всё равно выравнивается редкими перемотками', () => {
+    const w = world({ ignoreRate: true, seekBufferMs: 800, startBufferMs: 0 }, { hardDrift: 2 });
+    w.sync.setSession(session());
+    w.run(3000);
+    w.player.t -= 1;
+    w.run(15_000);
+    expect(w.player.count('seek')).toBe(0); // сначала пробует скоростью
+    w.run(60_000); // вторая ленивая перемотка — уже с выученным запасом на подгрузку
+    expect(w.player.count('seek')).toBeGreaterThanOrEqual(1);
+    expect(w.player.count('seek')).toBeLessThanOrEqual(3);
+    expect(Math.abs(w.player.t - w.sync.wantTime())).toBeLessThan(0.6);
+  });
+
+  it('опоздавший (плеер ещё не запущен) встаёт на общую позицию до старта, а не после', () => {
+    const w = world({ startBufferMs: 1500, seekBufferMs: 1500 }, { hardDrift: 2 });
+    w.sync.setSession(session({ position: 300, anchorAt: T0 - 1000 }));
+    w.run(600);
+    // Первая команда — перемотка, потом play: видео сразу грузится с нужной секунды.
+    expect(w.player.log.slice(0, 2)).toEqual(['seek 301.30', 'play']);
+    w.run(20_000);
+    expect(w.player.count('seek')).toBeLessThanOrEqual(2);
+    expect(Math.abs(w.player.t - w.sync.wantTime())).toBeLessThan(0.5);
+  });
+
   it('на паузе плеер стоит, команда pause не повторяется каждый тик', () => {
     const w = world({ startBufferMs: 0 });
     w.sync.setSession(session());

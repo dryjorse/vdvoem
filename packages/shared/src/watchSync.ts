@@ -36,7 +36,7 @@ export interface SyncConfig {
   /** Насколько меняем скорость при мягкой подгонке: 0.05 → 0.95…1.05. */
   softRate: number;
   /**
-   * Плеер без смены скорости (YouTube): если расхождение больше lazyDrift держится lazyAfterMs,
+   * Если расхождение больше lazyDrift держится lazyAfterMs (у плеера со сменой скорости — втрое дольше),
    * один раз перематываем с выученным запасом на подгрузку. Иначе так бы и смотрели с отставанием.
    */
   lazyDrift: number;
@@ -250,6 +250,14 @@ export class WatchSync {
     if (wantPlaying) {
       // В самом конце не запускаем заново: видео просто доигрывает.
       if (!atEnd && (st === 'paused' || st === 'idle' || st === 'ended') && now - this.lastPlayCmd > cfg.commandRetryMs) {
+        // Плеер стоит далеко от общей позиции (опоздали, переподключились): сначала встаём туда,
+        // чтобы видео сразу пошло с нужной секунды, а не с начала с перемоткой потом.
+        if (Math.abs(smp.time - want) > cfg.hardDrift) {
+          const to = dur ? Math.min(want + this.seekLead, dur) : want + this.seekLead;
+          this.doSeek(to, now, false);
+          this.measureLead = true; // после старта узнаем, сколько съела подгрузка
+          acts.push({ type: 'seek', to });
+        }
         this.doPlay(now);
         acts.push({ type: 'play' });
       }
@@ -285,7 +293,10 @@ export class WatchSync {
     }
     if (Math.abs(diff) > cfg.lazyDrift) this.driftSince ??= now;
     else this.driftSince = null;
-    const lazy = !this.player.setRate && this.driftSince !== null && now - this.driftSince > cfg.lazyAfterMs;
+    // Без смены скорости ждём lazyAfterMs. Со сменой скорости — втрое дольше: если и за это время скорость
+    // не помогла (плеер её не принял или постоянно отстаёт), всё же перематываем.
+    const lazyMs = this.player.setRate ? cfg.lazyAfterMs * 3 : cfg.lazyAfterMs;
+    const lazy = this.driftSince !== null && now - this.driftSince > lazyMs;
     if (Math.abs(diff) > cfg.hardDrift || lazy) {
       this.driftSince = null;
       const to = dur ? Math.min(want + this.seekLead, dur) : want + this.seekLead;
@@ -296,7 +307,9 @@ export class WatchSync {
       return acts;
     }
     if (this.player.setRate) {
-      const r = Math.abs(diff) > cfg.softDrift ? 1 - Math.sign(diff) * cfg.softRate : Math.abs(diff) < cfg.softDrift / 3 ? 1 : this.rate;
+      // Отставание больше секунды догоняем вдвое быстрее (у YouTube скорость меняется шагами 0.05).
+      const step = Math.abs(diff) > 1 ? cfg.softRate * 2 : cfg.softRate;
+      const r = Math.abs(diff) > cfg.softDrift ? 1 - Math.sign(diff) * step : Math.abs(diff) < cfg.softDrift / 3 ? 1 : this.rate;
       if (r !== this.rate) acts.push(this.setRate(r));
     }
     return acts;

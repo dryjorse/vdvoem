@@ -43,13 +43,13 @@ export function useWatchSync(session: WatchSessionDto | null | undefined, handle
         play: () => handle.current?.play(),
         pause: () => handle.current?.pause(),
         seek: (t) => handle.current?.seek(t),
-        // YouTube меняет скорость только шагами 0.25 — для него подгонка только перемоткой.
-        setRate: ownControls ? (r) => handle.current?.setRate?.(r) : undefined,
+        // И файлы, и YouTube (шагами 0.05) умеют менять скорость: мелкое расхождение правим ей, без перемоток.
+        setRate: (r) => handle.current?.setRate?.(r),
       },
       {
         // Пауза с экрана блокировки/наушников есть только у файлов и музыки: там её отправляем партнёру.
-        // Без смены скорости (YouTube) остаётся только перемотка — порог ниже, чтобы не жить с отставанием в секунду.
-        config: { detectExternal: ownControls, hardDrift: ownControls ? 1.5 : 1.0 },
+        // Перемотка YouTube — это подгрузка (0,3–3 с, на плохой сети дольше), поэтому до 2 с догоняем скоростью.
+        config: { detectExternal: ownControls, hardDrift: ownControls ? 1.5 : 2 },
         onExternal: (input) => send(input, e),
       },
     );

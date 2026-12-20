@@ -10,6 +10,8 @@ export interface SimOptions {
   /** Собственная неточность часов плеера: 1.002 — спешит на 0,2 %. */
   skew?: number;
   duration?: number;
+  /** setRate есть, но скорость не меняется (на случай, если какой-то YouTube не примет 1.05). */
+  ignoreRate?: boolean;
 }
 
 /**
@@ -34,7 +36,7 @@ export class SimPlayer implements SyncPlayer {
     if (o.rates !== false) {
       this.setRate = (r) => {
         this.log.push(`rate ${r}`);
-        this.rate = r;
+        if (!o.ignoreRate) this.rate = r;
       };
     }
   }
