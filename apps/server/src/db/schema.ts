@@ -99,6 +99,8 @@ export const messages = pgTable(
   (t) => [
     index('messages_couple_created_idx').on(t.coupleId, t.createdAt),
     // Быстрый подсчёт непрочитанных.
+    // Для ON DELETE SET NULL у ответов и поиска ответов.
+    index('messages_reply_to_idx').on(t.replyToId),
     index('messages_unread_idx').on(t.coupleId).where(sql`${t.readAt} is null`),
   ],
 );

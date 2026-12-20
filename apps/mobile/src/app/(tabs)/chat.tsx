@@ -14,7 +14,7 @@ import { TypingDots } from '../../components/TypingDots';
 import { Avatar, Screen, Tap, Toast } from '../../components/ui';
 import { useAppActive } from '../../lib/appActive';
 import { startCall } from '../../lib/calls';
-import { setChatVisible, type LocalMessage } from '../../lib/messagesCache';
+import { dropLocalMessage, setChatVisible, type LocalMessage } from '../../lib/messagesCache';
 import { deleteMessage, editMessage, markReadUpTo, useMessages, usePaired, useSendMessage, useStatuses } from '../../lib/queries';
 import { getSocket, useLive } from '../../lib/realtime';
 import { useSession } from '../../lib/session';
@@ -37,6 +37,8 @@ export default function Chat() {
   const [highlight, setHighlight] = useState<string | null>(null);
   const list = useRef<FlatList<LocalMessage>>(null);
   const input = useRef<TextInputInstance>(null);
+  // Черновик, который был в поле до начала редактирования: вернём его после.
+  const draftBeforeEdit = useRef('');
   const typingSent = useRef(false);
   const typingTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -64,7 +66,8 @@ export default function Chat() {
   function onChange(t: string) {
     setText(t);
     const s = getSocket();
-    if (!s) return;
+    // Правка старого сообщения — не «печатает».
+    if (!s || mode?.kind === 'edit') return;
     if (!typingSent.current && t) {
       typingSent.current = true;
       s.emit('chat:typing', true);
@@ -87,7 +90,10 @@ export default function Chat() {
     setMode(null);
     if (current?.kind === 'edit') {
       const orig = items.find((m) => m.id === current.quote.id);
-      if (orig) editMessage(orig, t).then((ok) => !ok && setToast('Не удалось изменить сообщение'));
+      setText(draftBeforeEdit.current);
+      draftBeforeEdit.current = '';
+      if (!orig || orig.deletedAt) return setToast('Сообщение уже удалено');
+      editMessage(orig, t).then((ok) => !ok && setToast('Не удалось изменить сообщение'));
       return;
     }
     send(t, { replyTo: current?.kind === 'reply' ? current.quote : null });
@@ -102,19 +108,31 @@ export default function Chat() {
   const onAction = useCallback(
     (a: MenuAction, m: MessageDto) => {
       const quote = { id: m.id, senderId: m.senderId, text: m.text.slice(0, 200), deleted: false };
-      if (a === 'reply') setMode({ kind: 'reply', quote, name: nameOf(m.senderId) });
+      const leaveEdit = () => {
+        if (mode?.kind !== 'edit') return;
+        setText(draftBeforeEdit.current);
+        draftBeforeEdit.current = '';
+      };
+      if (a === 'reply') {
+        leaveEdit();
+        setMode({ kind: 'reply', quote, name: nameOf(m.senderId) });
+      }
       if (a === 'edit') {
+        if (mode?.kind !== 'edit') draftBeforeEdit.current = text;
         setMode({ kind: 'edit', quote });
         setText(m.text);
       }
       if (a === 'delete') {
-        if (mode?.quote.id === m.id) setMode(null);
+        if (mode?.quote.id === m.id) {
+          leaveEdit();
+          setMode(null);
+        }
         deleteMessage(m).then((ok) => !ok && setToast('Не удалось удалить сообщение'));
         return;
       }
       setTimeout(() => input.current?.focus(), 50);
     },
-    [nameOf, mode],
+    [nameOf, mode, text],
   );
 
   // Переход к сообщению по цитате: прокручиваем, если оно уже загружено, и подсвечиваем.
@@ -130,6 +148,7 @@ export default function Chat() {
   );
 
   const onRetry = useCallback((m: LocalMessage) => send(m.text, { retryOf: m }), [send]);
+  const onDiscard = useCallback((m: LocalMessage) => m.clientId && dropLocalMessage(m.clientId), []);
 
   const name = couple?.partner?.name ?? 'Партнёр';
   const sub = partnerTyping
@@ -190,7 +209,11 @@ export default function Chat() {
             data={items}
             keyExtractor={(m) => m.clientId ?? m.id}
             contentContainerStyle={{ paddingHorizontal: 14, paddingVertical: 10 }}
-            onScrollToIndexFailed={({ index }) => list.current?.scrollToOffset({ offset: index * 60, animated: true })}
+            onScrollToIndexFailed={({ index, averageItemLength }) => {
+              // Сообщение ещё не измерено: подъезжаем примерно и пробуем точно ещё раз.
+              list.current?.scrollToOffset({ offset: index * averageItemLength, animated: true });
+              setTimeout(() => list.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 }), 350);
+            }}
             renderItem={({ item, index }) => {
               // Список перевёрнут: index + 1 — более старое сообщение.
               const older = items[index + 1];
@@ -201,11 +224,12 @@ export default function Chat() {
                   <Bubble
                     m={item}
                     mine={item.senderId === me?.id}
-                    joinTop={!newDay && older?.senderId === item.senderId}
+                    joinTop={!newDay && older?.senderId === item.senderId && !older.deletedAt && !item.deletedAt}
                     highlighted={highlight === item.id}
                     nameOf={nameOf}
                     onLongPress={setMenuFor}
                     onRetry={onRetry}
+                    onDiscard={onDiscard}
                     onQuotePress={onQuotePress}
                   />
                 </View>
@@ -229,7 +253,10 @@ export default function Chat() {
           onSubmit={submit}
           mode={mode}
           onCancelMode={() => {
-            if (mode?.kind === 'edit') setText('');
+            if (mode?.kind === 'edit') {
+              setText(draftBeforeEdit.current);
+              draftBeforeEdit.current = '';
+            }
             setMode(null);
           }}
         />

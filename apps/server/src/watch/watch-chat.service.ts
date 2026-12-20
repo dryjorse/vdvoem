@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import type { WatchChatMessage, WatchChatSendInput } from '@vdvoem/shared';
 import { CouplesService } from '../couples/couples.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
@@ -10,7 +10,11 @@ export const WATCH_CHAT_LIMIT = 200;
 interface Room {
   sessionId: string;
   messages: WatchChatMessage[];
+  touchedAt: number;
 }
+
+/** Комнату, в которую давно не писали, забываем (сеанс закончен или брошен). */
+const ROOM_TTL_MS = 6 * 3600_000;
 
 /**
  * Чат совместного просмотра. Отдельно от основного чата пары и не сохраняется в базе:
@@ -18,8 +22,22 @@ interface Room {
  * Хранится в памяти процесса — Render запускает один экземпляр сервера.
  */
 @Injectable()
-export class WatchChatService {
+export class WatchChatService implements OnModuleInit, OnModuleDestroy {
   private readonly rooms = new Map<string, Room>();
+  private timer?: ReturnType<typeof setInterval>;
+
+  onModuleInit() {
+    this.timer = setInterval(() => this.sweep(), 30 * 60_000);
+    this.timer.unref();
+  }
+
+  onModuleDestroy() {
+    clearInterval(this.timer);
+  }
+
+  sweep(now = Date.now()) {
+    for (const [k, r] of this.rooms) if (now - r.touchedAt > ROOM_TTL_MS) this.rooms.delete(k);
+  }
 
   constructor(
     @Inject(CouplesService) private readonly couples: CouplesService,
@@ -45,7 +63,7 @@ export class WatchChatService {
     if (!session) throw new BadRequestException('Сеанс просмотра уже закончился');
     let room = this.rooms.get(couple.id);
     if (room?.sessionId !== session.id) {
-      room = { sessionId: session.id, messages: [] };
+      room = { sessionId: session.id, messages: [], touchedAt: Date.now() };
       this.rooms.set(couple.id, room);
     }
     // Повтор после обрыва связи не создаёт дубликат.
@@ -60,6 +78,7 @@ export class WatchChatService {
       createdAt: new Date().toISOString(),
     };
     room.messages.push(message);
+    room.touchedAt = Date.now();
     if (room.messages.length > WATCH_CHAT_LIMIT) room.messages.splice(0, room.messages.length - WATCH_CHAT_LIMIT);
     this.rt.toCouple(couple.id, 'watch:chat', message);
     return message;

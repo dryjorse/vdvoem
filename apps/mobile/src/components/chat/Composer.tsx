@@ -26,6 +26,7 @@ const MAX_LINES = 5;
 export const Composer = forwardRef<TextInputInstance, Props>(function Composer({ value, onChange, onSubmit, mode, onCancelMode }, ref) {
   // На вебе многострочное поле само не растёт — считаем высоту по содержимому.
   const [h, setH] = useState(LINE);
+  const [focused, setFocused] = useState(false);
   const can = !!value.trim();
   const editing = mode?.kind === 'edit';
 
@@ -35,7 +36,7 @@ export const Composer = forwardRef<TextInputInstance, Props>(function Composer({
         <Animated.View
           entering={FadeInDown.duration(160)}
           exiting={FadeOutDown.duration(120)}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 8, paddingBottom: 8 }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 6, paddingBottom: 8 }}
         >
           {editing ? <IconEdit size={20} color={colors.accent} /> : <IconReply size={20} color={colors.accent} />}
           <View style={{ flex: 1, minWidth: 0, borderLeftWidth: 3, borderLeftColor: colors.accent, paddingLeft: 10 }}>
@@ -51,9 +52,9 @@ export const Composer = forwardRef<TextInputInstance, Props>(function Composer({
             accessibilityLabel={editing ? 'Отменить редактирование' : 'Отменить ответ'}
             onPress={onCancelMode}
             hitSlop={10}
-            style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.soft }}
+            style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
           >
-            <IconClose size={16} color={colors.textSecondary} />
+            <IconClose size={18} color={colors.textSecondary} />
           </Pressable>
         </Animated.View>
       )}
@@ -67,6 +68,8 @@ export const Composer = forwardRef<TextInputInstance, Props>(function Composer({
           accessibilityLabel="Сообщение"
           multiline
           maxLength={4000}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           {...(Platform.OS === 'web'
             ? {
                 numberOfLines: 1,
@@ -82,7 +85,9 @@ export const Composer = forwardRef<TextInputInstance, Props>(function Composer({
             borderRadius: 24,
             backgroundColor: colors.surface,
             borderWidth: 1.5,
-            borderColor: colors.border,
+            borderColor: focused ? colors.accent : colors.border,
+            // Без чёрной рамки фокуса браузера: фокус показывает цвет рамки.
+            ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
             paddingHorizontal: 18,
             paddingTop: PAD,
             paddingBottom: PAD,
@@ -101,10 +106,14 @@ export const Composer = forwardRef<TextInputInstance, Props>(function Composer({
           style={{ borderRadius: 24 }}
         >
           <LinearGradient
-            colors={can ? gradients.accent : (['#E9B9C6', '#DDB0C9'] as const)}
+            colors={can ? gradients.accent : ([colors.soft, colors.soft] as const)}
             style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' }}
           >
-            {editing ? <IconCheck size={22} color="#FFFFFF" /> : <IconSend size={20} color="#FFFFFF" />}
+            {editing ? (
+              <IconCheck size={22} color={can ? '#FFFFFF' : colors.accent} />
+            ) : (
+              <IconSend size={20} color={can ? '#FFFFFF' : colors.accent} />
+            )}
           </LinearGradient>
         </Tap>
       </View>

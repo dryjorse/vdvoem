@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { memo } from 'react';
 import { Pressable, View } from 'react-native';
-import Animated, { FadeInUp, LinearTransition } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInUp, FadeOut, LinearTransition } from 'react-native-reanimated';
 import type { MessageQuote } from '@vdvoem/shared';
 import type { LocalMessage } from '../../lib/messagesCache';
 import { hhmm } from '../../lib/time';
@@ -21,6 +21,7 @@ export interface BubbleProps {
   nameOf: (senderId: string) => string;
   onLongPress: (m: LocalMessage) => void;
   onRetry: (m: LocalMessage) => void;
+  onDiscard: (m: LocalMessage) => void;
   onQuotePress: (q: MessageQuote) => void;
 }
 
@@ -93,7 +94,7 @@ function Meta({ m, mine }: { m: LocalMessage; mine: boolean }) {
  * Пузырь сообщения. Время и галочки стоят в правом нижнем углу на одной строке с концом текста
  * (как в Telegram): в текст добавлен прозрачный «запас» такой же ширины.
  */
-export const Bubble = memo(function Bubble({ m, mine, joinTop, highlighted, nameOf, onLongPress, onRetry, onQuotePress }: BubbleProps) {
+export const Bubble = memo(function Bubble({ m, mine, joinTop, highlighted, nameOf, onLongPress, onRetry, onDiscard, onQuotePress }: BubbleProps) {
   const deleted = !!m.deletedAt;
   // Со стороны автора углы подряд идущих сообщений острее — так видно, что это одна серия.
   const radius = mine
@@ -160,16 +161,26 @@ export const Bubble = memo(function Bubble({ m, mine, joinTop, highlighted, name
           </View>
         )}
         {highlighted && (
-          // Подсветка сообщения, к которому перешли по цитате.
-          <View pointerEvents="none" style={[{ position: 'absolute', top: -3, left: -3, right: -3, bottom: -3, borderWidth: 2, borderColor: colors.honey }, radius]} />
+          // Сообщение, к которому перешли по цитате, коротко вспыхивает.
+          <Animated.View
+            pointerEvents="none"
+            entering={FadeIn.duration(150)}
+            exiting={FadeOut.duration(600)}
+            style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(255,181,71,0.38)' }, radius]}
+          />
         )}
       </Pressable>
       {m.failed && (
-        <Pressable accessibilityRole="button" onPress={() => onRetry(m)} hitSlop={8}>
-          <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: colors.accent, textAlign: 'right', marginTop: 4 }}>
-            Не отправлено. Повторить
-          </Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 6, marginTop: 4 }}>
+          <Text style={{ fontFamily: fonts.semibold, fontSize: 12, color: colors.textSecondary }}>Не отправлено.</Text>
+          <Pressable accessibilityRole="button" onPress={() => onRetry(m)} hitSlop={8}>
+            <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: colors.accent }}>Повторить</Text>
+          </Pressable>
+          <Text style={{ fontSize: 12, color: colors.textSecondary }}>·</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Удалить неотправленное" onPress={() => onDiscard(m)} hitSlop={8}>
+            <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: colors.textSecondary }}>Удалить</Text>
+          </Pressable>
+        </View>
       )}
     </Animated.View>
   );

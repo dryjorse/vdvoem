@@ -1,5 +1,5 @@
 {
-  "id": "70b6fb5a-7cdf-49fe-8a1e-81c057ac8a0c",
+  "id": "f7786f23-261d-4399-8e27-9fca2647207c",
   "prevId": "dd5917fa-440c-42d0-8aea-804ab8ea0990",
   "version": "7",
   "dialect": "postgresql",
@@ -547,6 +547,21 @@
             },
             {
               "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "messages_reply_to_idx": {
+          "name": "messages_reply_to_idx",
+          "columns": [
+            {
+              "expression": "reply_to_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

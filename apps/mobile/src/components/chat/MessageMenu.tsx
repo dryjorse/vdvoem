@@ -71,12 +71,22 @@ export function MessageMenu({ m, mine, onClose, onAction, onToast }: Props) {
           }}
         >
           <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: 10 }} />
-          <Text
-            numberOfLines={2}
-            style={{ marginHorizontal: 20, marginBottom: 8, fontFamily: fonts.semibold, fontSize: 14, color: colors.textSecondary }}
+          <View
+            style={{
+              alignSelf: mine ? 'flex-end' : 'flex-start',
+              maxWidth: '82%',
+              marginHorizontal: 20,
+              marginBottom: 10,
+              paddingHorizontal: 13,
+              paddingVertical: 8,
+              borderRadius: 18,
+              backgroundColor: mine ? colors.pink : colors.soft,
+            }}
           >
-            {m.text}
-          </Text>
+            <Text numberOfLines={3} style={{ fontFamily: fonts.semibold, fontSize: 14, color: colors.text }}>
+              {m.text}
+            </Text>
+          </View>
           {confirm ? (
             <View style={{ paddingHorizontal: 20, paddingTop: 4, gap: 10 }}>
               <Text style={{ fontFamily: fonts.extrabold, fontSize: 17, color: colors.text }}>Удалить у обоих?</Text>

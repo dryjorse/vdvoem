@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
+import { useCallback } from 'react';
 import type { CoupleDto, MessageDto, MessageQuote, SetStatusInput, StatusDto } from '@vdvoem/shared';
 import { api } from './api';
 import { applyRead, applyUpdated, clearUnread, refreshUnread, upsertMessage, type LocalMessage } from './messagesCache';
@@ -54,7 +55,7 @@ const newClientId = () => `${Date.now().toString(36)}-${Math.random().toString(3
 export function useSendMessage() {
   const me = useSession((s) => s.me);
   const couple = usePaired();
-  return async (text: string, opts: { replyTo?: MessageQuote | null; retryOf?: LocalMessage } = {}) => {
+  return useCallback(async (text: string, opts: { replyTo?: MessageQuote | null; retryOf?: LocalMessage } = {}) => {
     if (!me || !couple) return;
     const { retryOf } = opts;
     const replyTo = opts.replyTo ?? retryOf?.replyTo ?? null;
@@ -86,7 +87,7 @@ export function useSendMessage() {
     } catch {
       upsertMessage({ ...draft, pending: false, failed: true });
     }
-  };
+  }, [me, couple]);
 }
 
 /** Изменить свой текст. Показываем сразу; при ошибке возвращаем как было. */
@@ -105,7 +106,8 @@ export async function editMessage(m: MessageDto, text: string): Promise<boolean>
     applyUpdated(saved);
     return true;
   } catch {
-    applyUpdated(m);
+    // Не возвращаем снимок: сообщение могли удалить с другого устройства. Берём правду с сервера.
+    void queryClient.invalidateQueries({ queryKey: keys.messages });
     return false;
   }
 }
@@ -124,7 +126,7 @@ export async function deleteMessage(m: MessageDto): Promise<boolean> {
     applyUpdated(saved);
     return true;
   } catch {
-    applyUpdated(m);
+    void queryClient.invalidateQueries({ queryKey: keys.messages });
     return false;
   }
 }

@@ -22,8 +22,9 @@ export const useWatchChatStore = create<WatchChatState>(() => ({ sessionId: null
 
 function upsert(m: LocalWatchMessage) {
   useWatchChatStore.setState((st) => {
-    // Сообщение другого сеанса (старое или из нового) — начинаем историю заново.
-    const base = st.sessionId === m.sessionId ? st.items : [];
+    // Запоздавшее сообщение прошлого сеанса не должно стереть чат нового.
+    if (st.sessionId && st.sessionId !== m.sessionId) return st;
+    const base = st.items;
     const i = base.findIndex((x) => x.id === m.id || (x.senderId === m.senderId && x.clientId === m.clientId));
     const items = i >= 0 ? base.map((x, j) => (j === i ? m : x)) : [...base, m];
     return { sessionId: m.sessionId, items };
@@ -43,9 +44,12 @@ async function load(sessionId: string) {
     const h = await api.watchChat();
     if (h.sessionId !== sessionId) return;
     useWatchChatStore.setState((st) => {
-      const local = st.sessionId === sessionId ? st.items.filter((x) => x.pending || x.failed) : [];
-      const server = h.items.filter((x) => !local.some((l) => l.clientId === x.clientId && l.senderId === x.senderId));
-      return { sessionId, items: [...server, ...local] };
+      if (st.sessionId !== sessionId) return st;
+      // Объединяем: то, что успело прийти по сокету, пока шёл запрос, не теряем.
+      const same = (a: WatchChatMessage, b: WatchChatMessage) => a.id === b.id || (a.senderId === b.senderId && a.clientId === b.clientId);
+      const extra = st.items.filter((x) => !h.items.some((y) => same(x, y)));
+      const items = [...h.items, ...extra].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      return { sessionId, items };
     });
   } catch {
     // Нет сети — останется то, что пришло по сокету.

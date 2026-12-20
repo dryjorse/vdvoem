@@ -234,6 +234,20 @@ describe('Чат: прочтение и счётчик непрочитанны�
     expect(gone.deletedAt).toBeTruthy();
     // Удалённое и отредактированное нельзя снова редактировать.
     await http().patch(`/messages/${q.id}`).set(auth(alina)).send({ text: 'вернуть' }).expect(400);
+    // Ответить на удалённое нельзя.
+    const onDeleted = await timurPhone.timeout(3000).emitWithAck('chat:send', { clientId: `d-${stamp}`, text: 'x', replyToId: q.id });
+    expect(onDeleted.ok).toBe(false);
+    // Человек из другой пары не видит и не трогает чужие сообщения.
+    const reg = async (login: string) =>
+      (await http().post('/auth/register').send({ email: `${login}.c${stamp}@test.dev`, password: 'secret123', name: login }).expect(201))
+        .body as AuthResponse;
+    const eve = await reg('eve');
+    const bob = await reg('bob');
+    const inv = (await http().post('/couple/invite').set(auth(eve)).expect(200)).body as CoupleDto;
+    await http().post('/couple/join').set(auth(bob)).send({ code: inv.inviteCode }).expect(200);
+    await http().patch(`/messages/${reply.id}`).set(auth(eve)).send({ text: 'взлом' }).expect(404);
+    await http().delete(`/messages/${reply.id}`).set(auth(eve)).expect(404);
+    await http().post('/messages').set(auth(eve)).send({ clientId: `e-${stamp}`, text: 'x', replyToId: reply.id }).expect(400);
     // Ответ на сообщение чужой пары — ошибка.
     const bad = await timurPhone.timeout(3000).emitWithAck('chat:send', { clientId: `b-${stamp}`, text: 'x', replyToId: '00000000-0000-4000-8000-000000000000' });
     expect(bad.ok).toBe(false);

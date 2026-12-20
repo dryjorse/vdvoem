@@ -79,7 +79,7 @@ export class ChatService {
       replyTo = await this.db.query.messages.findFirst({
         where: and(eq(messages.id, input.replyToId), eq(messages.coupleId, couple.id)),
       });
-      if (!replyTo) throw new BadRequestException('Сообщение для ответа не найдено');
+      if (!replyTo || replyTo.deletedAt) throw new BadRequestException('Сообщение для ответа не найдено');
     }
     const [row] = await this.db
       .insert(messages)
@@ -99,8 +99,10 @@ export class ChatService {
     const [row] = await this.db
       .update(messages)
       .set({ text: input.text, editedAt: new Date() })
-      .where(eq(messages.id, own.id))
+      // Удаление могло случиться между проверкой и записью — тогда текст не возвращаем.
+      .where(and(eq(messages.id, own.id), isNull(messages.deletedAt)))
       .returning();
+    if (!row) throw new BadRequestException('Сообщение удалено');
     return this.changed(row);
   }
 
@@ -111,8 +113,9 @@ export class ChatService {
     const [row] = await this.db
       .update(messages)
       .set({ text: '', deletedAt: new Date() })
-      .where(eq(messages.id, own.id))
+      .where(and(eq(messages.id, own.id), isNull(messages.deletedAt)))
       .returning();
+    if (!row) return this.withQuote((await this.db.query.messages.findFirst({ where: eq(messages.id, own.id) }))!);
     return this.changed(row);
   }
 
