@@ -88,6 +88,13 @@ export const IconLink = (p: P) => (
     <Path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
   </Stroke>
 );
+export const IconUpload = (p: P) => (
+  <Stroke {...p}>
+    <Path d="M12 15V4" />
+    <Path d="M7.5 8.5 12 4l4.5 4.5" />
+    <Path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+  </Stroke>
+);
 export const IconSend = (p: P) => (
   <Stroke {...p} width={2.2}>
     <Path d="M4 12l16-8-6 16-2.5-6.5z" />

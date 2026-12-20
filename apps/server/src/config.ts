@@ -1,3 +1,7 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { MEDIA_MAX_MB, MEDIA_TTL_HOURS } from '@vdvoem/shared';
+
 function required(name: string, fallback?: string): string {
   const v = process.env[name] ?? fallback;
   if (!v) throw new Error(`Не задана переменная окружения ${name}`);
@@ -31,6 +35,19 @@ export const config = {
     googleClientIds: list(process.env.GOOGLE_CLIENT_IDS, ''),
     /** Bundle ID приложения (и Services ID, если будет вход на сайте). Ключи Apple серверу не нужны. */
     appleClientIds: list(process.env.APPLE_CLIENT_IDS, process.env.IOS_BUNDLE_ID || 'app.vdvoem'),
+  },
+  /**
+   * Свои видео и музыка для «Смотреть вместе». Файлы лежат на диске сервера временно:
+   * на Render free диск стирается при каждом перезапуске и засыпании.
+   */
+  media: {
+    dir: process.env.MEDIA_DIR || join(tmpdir(), 'vdvoem-media'),
+    maxBytes: Number(process.env.MEDIA_MAX_MB || MEDIA_MAX_MB) * 1024 * 1024,
+    /** Сколько всего файлов всех пар держать на диске; старые удаляются первыми. */
+    totalBytes: Number(process.env.MEDIA_TOTAL_MB || 2048) * 1024 * 1024,
+    ttlMs: Number(process.env.MEDIA_TTL_HOURS || MEDIA_TTL_HOURS) * 3600_000,
+    /** Адрес сервера для ссылок на файлы. Пусто = берётся из запроса. */
+    publicUrl: process.env.PUBLIC_API_URL || null,
   },
   publicAppUrl: process.env.PUBLIC_APP_URL ?? 'https://vdvoem.app',
   /**
