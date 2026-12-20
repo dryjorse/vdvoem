@@ -63,7 +63,7 @@ export default function Games() {
     <Screen edges={['top']}>
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 32, gap: 16 }}>
         <Animated.View entering={FadeInDown.duration(500)} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-   <Title style={{ flex: 1, fontSize: 24 }}>Игры для двоих</Title>
+          <Title style={{ flex: 1, fontSize: 24 }}>Игры для двоих</Title>
           <HeartsPill hearts={q.data?.hearts} />
         </Animated.View>
 
@@ -77,7 +77,7 @@ export default function Games() {
               <Text style={{ marginRight: 60, fontFamily: fonts.extrabold, fontSize: 12, letterSpacing: 1, textTransform: 'uppercase', color: '#6B2A1A' }}>
                 Игра дня · {GAME_META.who.title}
               </Text>
-              <Text style={{ marginTop: 10, marginRight: 70, fontFamily: fonts.display, fontSize: 20, lineHeight: 26, color: colors.text }}>{heroText.title}</Text>
+              <Text style={{ marginTop: 10, marginRight: 56, fontFamily: fonts.display, fontSize: 19, lineHeight: 25, color: colors.text }}>{heroText.title}</Text>
               <Text style={{ marginTop: 8, marginRight: 70, fontFamily: fonts.bold, fontSize: 14, color: '#5A2418' }}>{heroText.sub}</Text>
               <View style={{ marginTop: 'auto', paddingTop: 14 }}>
                 <View style={{ alignSelf: 'flex-start', minHeight: 48, paddingHorizontal: 22, paddingVertical: 10, borderRadius: 16, backgroundColor: colors.toast, justifyContent: 'center' }}>
@@ -101,7 +101,7 @@ export default function Games() {
                   <GameIcon kind={g.kind} size={40} />
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text numberOfLines={1} style={{ fontFamily: fonts.extrabold, fontSize: 15, color: colors.text }}>
+                  <Text numberOfLines={2} style={{ fontFamily: fonts.extrabold, fontSize: 15, color: colors.text }}>
                     {GAME_META[g.kind].title}
                   </Text>
                   <Text numberOfLines={2} style={{ fontFamily: fonts.semibold, fontSize: 13, color: colors.textSecondary }}>
@@ -112,7 +112,7 @@ export default function Games() {
                   colors={st.mine ? gradients.accent : [colors.soft, colors.soft]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
-                  style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12 }}
+                  style={{ minWidth: 80, alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12 }}
                 >
                   <Text style={{ fontFamily: fonts.extrabold, fontSize: 13, color: st.mine ? '#FFFFFF' : colors.accentDeep }}>
                     {st.mine ? 'Ходить' : 'Открыть'}
@@ -130,7 +130,7 @@ export default function Games() {
               <Tap
                 accessibilityRole="button"
                 onPress={() => open(k)}
-                style={{ padding: 14, borderRadius: 20, backgroundColor: GAME_STYLE[k].bg, gap: 14, minHeight: 118 }}
+                style={{ flex: 1, padding: 14, borderRadius: 20, backgroundColor: GAME_STYLE[k].bg, gap: 14, minHeight: 118 }}
               >
                 <GameIcon kind={k} />
                 <View>

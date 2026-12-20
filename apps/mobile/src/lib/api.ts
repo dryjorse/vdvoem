@@ -17,7 +17,9 @@ import type {
   UploadedMediaDto,
   WatchSessionDto,
 } from '@vdvoem/shared';
+import { Platform } from 'react-native';
 import { API_URL } from './config';
+import { createUploadProgress } from './uploadProgress';
 import { useSession } from './session';
 
 export class ApiError extends Error {
@@ -80,8 +82,9 @@ export function uploadMedia(
     xhr.open('POST', `${API_URL}/media`);
     const token = useSession.getState().token;
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    const progress = createUploadProgress(Platform.OS === 'android');
     xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
+      if (e.lengthComputable && e.total > 0) onProgress(progress(e.loaded, e.total));
     };
     xhr.onload = () => {
       let data: { message?: string | string[] } | null = null;
@@ -116,6 +119,8 @@ export const api = {
   messages: (before?: string) =>
     request<MessagesPage>('GET', `/messages${before ? `?before=${encodeURIComponent(before)}` : ''}`),
   sendMessage: (b: SendMessageInput) => request<MessageDto>('POST', '/messages', b),
+  unreadCount: () => request<{ count: number }>('GET', '/messages/unread'),
+  markRead: (upTo: string) => request<{ upTo: string | null }>('POST', '/messages/read', { upTo }),
   watch: () => request<WatchSessionDto | null>('GET', '/watch'),
   startWatch: (url: string, title?: string) => request<WatchSessionDto>('POST', '/watch', { url, title }),
   endWatch: () => request<void>('DELETE', '/watch'),

@@ -131,7 +131,7 @@ export default function Home() {
             grad={gradients.chat}
             icon={<IconChat color={colors.accentDeep} />}
             title="Чат"
-            sub={unread ? `${unread} новых` : 'Написать'}
+            sub={unread ? `${unread} ${unread % 10 === 1 && unread % 100 !== 11 ? 'новое' : 'новых'}` : 'Написать'}
             badge={unread}
             delay={240}
           />

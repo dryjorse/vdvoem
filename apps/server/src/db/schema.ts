@@ -87,10 +87,15 @@ export const messages = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     text: text('text').notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`now()`),
-    readAt: timestamp('read_at', { withTimezone: true }),
+    // Миллисекунды, как в JS: иначе время из ответа не совпадает с базой и сравнения «до такого-то» промахиваются.
+    createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().default(sql`now()`),
+    readAt: timestamp('read_at', { withTimezone: true, precision: 3 }),
   },
-  (t) => [index('messages_couple_created_idx').on(t.coupleId, t.createdAt)],
+  (t) => [
+    index('messages_couple_created_idx').on(t.coupleId, t.createdAt),
+    // Быстрый подсчёт непрочитанных.
+    index('messages_unread_idx').on(t.coupleId).where(sql`${t.readAt} is null`),
+  ],
 );
 
 export type User = typeof users.$inferSelect;
