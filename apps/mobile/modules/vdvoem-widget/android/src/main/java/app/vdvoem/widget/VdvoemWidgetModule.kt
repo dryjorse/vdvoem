@@ -20,19 +20,24 @@ class VdvoemWidgetModule : Module() {
      */
     AsyncFunction("setState") { token: String?, apiUrl: String?, meId: String?, coupleJson: String?, statusesJson: String? ->
       val ctx = context
-      synchronized(WidgetStore.lock) {
-        if (token == null || apiUrl == null || meId == null) {
-          WidgetStore.saveSession(ctx, null)
-          WidgetStore.saveData(ctx, WidgetData.SIGNED_OUT)
+      val newSession = if (token != null && apiUrl != null && meId != null) WidgetStore.Session(token, apiUrl.trimEnd('/'), meId) else null
+      val changed = synchronized(WidgetStore.lock) {
+        val sessionChanged = WidgetStore.session(ctx) != newSession
+        if (sessionChanged) WidgetStore.saveSession(ctx, newSession)
+        val data = if (newSession == null) {
+          WidgetData.SIGNED_OUT
         } else {
-          WidgetStore.saveSession(ctx, WidgetStore.Session(token, apiUrl, meId))
           val couple = coupleJson?.takeIf { it != "null" }?.let { runCatching { JSONObject(it) }.getOrNull() }
           val statuses = statusesJson?.let { runCatching { JSONArray(it) }.getOrNull() }
-          WidgetStore.saveData(ctx, WidgetData.fromServer(meId, couple, statuses))
+          WidgetData.fromServer(newSession.meId, couple, statuses).keepingNewerStatuses(WidgetStore.data(ctx))
         }
+        WidgetStore.saveData(ctx, data) || sessionChanged
       }
-      if (token == null) WidgetSync.cancel(ctx) else WidgetSync.schedule(ctx)
-      WidgetRenderer.updateAll(ctx)
+      // Приложение зовёт это на каждое изменение кэша запросов: без изменений ничего не делаем.
+      if (changed) {
+        if (newSession == null) WidgetSync.cancel(ctx) else WidgetSync.schedule(ctx)
+        WidgetRenderer.updateAll(ctx)
+      }
     }
   }
 }

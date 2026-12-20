@@ -4,14 +4,15 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Typeface
+import android.os.Build
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import androidx.core.content.res.ResourcesCompat
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
-import kotlin.math.roundToInt
 
 /**
  * Текст виджета рисуется в картинку шрифтами приложения. Лаунчер раздувает RemoteViews
@@ -28,9 +29,10 @@ internal object WidgetText {
   private val cache = HashMap<Font, Typeface>()
 
   private fun typeface(context: Context, font: Font): Typeface = synchronized(cache) {
-    cache.getOrPut(font) {
-      runCatching { ResourcesCompat.getFont(context, font.res) }.getOrNull() ?: Typeface.DEFAULT_BOLD
-    }
+    cache[font] ?: runCatching { ResourcesCompat.getFont(context, font.res) }.getOrNull()
+      ?.also { cache[font] = it }
+      // Запасной не кэшируем: в следующий раз шрифт может загрузиться.
+      ?: Typeface.DEFAULT_BOLD
   }
 
   private fun paint(context: Context, font: Font, sizeDp: Float, color: Int) = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
@@ -52,20 +54,27 @@ internal object WidgetText {
   fun render(context: Context, text: String, font: Font, sizeDp: Float, color: Int, widthDp: Float, maxLines: Int): Bitmap {
     val density = context.resources.displayMetrics.density
     val p = paint(context, font, sizeDp, color)
-    val maxWidth = max(1, (widthDp * density).roundToInt())
-    val layout = StaticLayout.Builder.obtain(text, 0, text.length, p, maxWidth)
+    // Запас 3dp: лаунчеры сообщают размер с погрешностью, а картинка шире места сжимается и мылится.
+    val maxWidth = max(1, floor((widthDp - 3f) * density).toInt())
+    val builder = StaticLayout.Builder.obtain(text, 0, text.length, p, maxWidth)
       .setAlignment(Layout.Alignment.ALIGN_NORMAL)
       .setIncludePad(false)
       .setMaxLines(max(1, maxLines))
       .setEllipsize(TextUtils.TruncateAt.END)
       .setEllipsizedWidth(maxWidth)
-      .build()
+    // Эмодзи из запасного шрифта выше Manrope: без этого их срезает по краям картинки.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) builder.setUseLineSpacingFromFallbacks(true)
+    val layout = builder.build()
     var lineWidth = 0f
     for (i in 0 until layout.lineCount) lineWidth = max(lineWidth, layout.getLineWidth(i))
-    val width = ceil(lineWidth).toInt().coerceIn(1, maxWidth)
-    val height = max(1, layout.height)
+    // 1dp поля по краям — под выступающие части букв и эмодзи.
+    val pad = ceil(density).toInt()
+    val width = ceil(lineWidth).toInt().coerceIn(1, maxWidth) + 2 * pad
+    val height = max(1, layout.height) + 2 * pad
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    layout.draw(Canvas(bitmap))
+    val canvas = Canvas(bitmap)
+    canvas.translate(pad.toFloat(), pad.toFloat())
+    layout.draw(canvas)
     return bitmap
   }
 }

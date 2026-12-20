@@ -3,29 +3,80 @@ package app.vdvoem.widget
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 /** Что показывает виджет. Всё, что зависит от текущего времени (дни, «в 10:42»), считается при отрисовке. */
 internal data class WidgetData(
   val signedIn: Boolean,
   val paired: Boolean,
-  val partnerName: String,
-  val partnerMood: String?,
-  val partnerText: String?,
-  val partnerUpdatedAt: String?,
-  val myMood: String?,
-  val myText: String?,
-  val startedOn: String?
+  val partnerId: String? = null,
+  val partnerName: String = "",
+  val partnerMood: String? = null,
+  val partnerText: String? = null,
+  val partnerUpdatedAt: String? = null,
+  val myMood: String? = null,
+  val myText: String? = null,
+  val myUpdatedAt: String? = null,
+  val startedOn: String? = null
 ) {
+  /**
+   * Приложение после возвращения из фона сначала отдаёт закэшированные данные, а воркер мог
+   * уже забрать более свежий статус. Статус из этих данных берём, только если он не старее.
+   * Время сравниваем строками: сервер всегда отдаёт ISO в UTC (toISOString).
+   */
+  fun keepingNewerStatuses(stored: WidgetData): WidgetData {
+    if (!paired || !stored.paired || partnerId == null || partnerId != stored.partnerId) return this
+    var result = this
+    if ((stored.partnerUpdatedAt ?: "") > (partnerUpdatedAt ?: "")) {
+      result = result.copy(partnerMood = stored.partnerMood, partnerText = stored.partnerText, partnerUpdatedAt = stored.partnerUpdatedAt)
+    }
+    if ((stored.myUpdatedAt ?: "") > (myUpdatedAt ?: "")) {
+      result = result.copy(myMood = stored.myMood, myText = stored.myText, myUpdatedAt = stored.myUpdatedAt)
+    }
+    return result
+  }
+
+  fun toJson(): String = JSONObject()
+    .put("signedIn", signedIn)
+    .put("paired", paired)
+    .put("partnerId", partnerId ?: JSONObject.NULL)
+    .put("partnerName", partnerName)
+    .put("partnerMood", partnerMood ?: JSONObject.NULL)
+    .put("partnerText", partnerText ?: JSONObject.NULL)
+    .put("partnerUpdatedAt", partnerUpdatedAt ?: JSONObject.NULL)
+    .put("myMood", myMood ?: JSONObject.NULL)
+    .put("myText", myText ?: JSONObject.NULL)
+    .put("myUpdatedAt", myUpdatedAt ?: JSONObject.NULL)
+    .put("startedOn", startedOn ?: JSONObject.NULL)
+    .toString()
+
   companion object {
-    val SIGNED_OUT = WidgetData(false, false, "", null, null, null, null, null, null)
+    /** Входа нет: приложение ещё не передало сессию или пользователь вышел. */
+    val SIGNED_OUT = WidgetData(signedIn = false, paired = false)
+
+    fun fromJson(raw: String): WidgetData {
+      val o = JSONObject(raw)
+      return WidgetData(
+        signedIn = o.optBoolean("signedIn"),
+        paired = o.optBoolean("paired"),
+        partnerId = o.stringOrNull("partnerId"),
+        partnerName = o.optString("partnerName"),
+        partnerMood = o.stringOrNull("partnerMood"),
+        partnerText = o.stringOrNull("partnerText"),
+        partnerUpdatedAt = o.stringOrNull("partnerUpdatedAt"),
+        myMood = o.stringOrNull("myMood"),
+        myText = o.stringOrNull("myText"),
+        myUpdatedAt = o.stringOrNull("myUpdatedAt"),
+        startedOn = o.stringOrNull("startedOn")
+      )
+    }
 
     /**
      * Собирает данные из ответов сервера: GET /couple (CoupleDto или пусто) и GET /status (StatusDto[]).
      * Тот же формат приходит из приложения, так что разбор один.
      */
     fun fromServer(meId: String, couple: JSONObject?, statuses: JSONArray?): WidgetData {
-      val partner = couple?.optJSONObject("partner")
-        ?: return WidgetData(true, false, "", null, null, null, null, null, null)
+      val partner = couple?.optJSONObject("partner") ?: return WidgetData(signedIn = true, paired = false)
       val partnerId = partner.optString("id")
       var partnerStatus: JSONObject? = null
       var myStatus: JSONObject? = null
@@ -41,12 +92,14 @@ internal data class WidgetData(
       return WidgetData(
         signedIn = true,
         paired = true,
+        partnerId = partnerId,
         partnerName = partner.optString("name"),
         partnerMood = partnerStatus?.stringOrNull("mood"),
         partnerText = partnerStatus?.stringOrNull("text"),
         partnerUpdatedAt = partnerStatus?.stringOrNull("updatedAt"),
         myMood = myStatus?.stringOrNull("mood"),
         myText = myStatus?.stringOrNull("text"),
+        myUpdatedAt = myStatus?.stringOrNull("updatedAt"),
         startedOn = couple.stringOrNull("startedOn")
       )
     }
@@ -56,15 +109,13 @@ internal data class WidgetData(
 internal fun JSONObject.stringOrNull(key: String): String? =
   if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
 
-/** Состояние виджета в SharedPreferences приложения (доступно и без запущенного JS). */
+/** Состояние виджета: данные — в SharedPreferences, токен — в noBackupFilesDir. */
 internal object WidgetStore {
   private const val PREFS = "app.vdvoem.widget"
-  private const val KEY_TOKEN = "token"
-  private const val KEY_API = "apiUrl"
-  private const val KEY_ME = "meId"
+  private const val SESSION_FILE = "vdvoem-widget-session.json"
   private const val KEY_DATA = "data"
-  private const val KEY_REFRESHING = "refreshingSince"
   private const val KEY_SAVED_AT = "dataSavedAt"
+  private const val KEY_REFRESHING = "refreshingSince"
 
   /** Общий замок для «проверить сессию + записать данные» из приложения и воркера. */
   val lock = Any()
@@ -74,62 +125,57 @@ internal object WidgetStore {
 
   data class Session(val token: String, val apiUrl: String, val meId: String)
 
-  fun session(context: Context): Session? {
-    val p = prefs(context)
-    val token = p.getString(KEY_TOKEN, null) ?: return null
-    val api = p.getString(KEY_API, null) ?: return null
-    val me = p.getString(KEY_ME, null) ?: return null
-    return Session(token, api, me)
+  /** Токен не попадает в резервную копию Android (Auto Backup) — там же, где SecureStore его не хранит. */
+  private fun sessionFile(context: Context) = File(context.applicationContext.noBackupFilesDir, SESSION_FILE)
+
+  fun session(context: Context): Session? = synchronized(lock) {
+    runCatching {
+      val file = sessionFile(context)
+      if (!file.exists()) return@runCatching null
+      val o = JSONObject(file.readText())
+      Session(o.getString("token"), o.getString("apiUrl"), o.getString("meId"))
+    }.getOrNull()
   }
 
-  fun saveSession(context: Context, session: Session?) {
-    prefs(context).edit().apply {
-      if (session == null) {
-        remove(KEY_TOKEN); remove(KEY_API); remove(KEY_ME)
-      } else {
-        putString(KEY_TOKEN, session.token)
-        putString(KEY_API, session.apiUrl.trimEnd('/'))
-        putString(KEY_ME, session.meId)
+  fun saveSession(context: Context, session: Session?) = synchronized(lock) {
+    val file = sessionFile(context)
+    if (session == null) {
+      file.delete()
+    } else {
+      val json = JSONObject()
+        .put("token", session.token)
+        .put("apiUrl", session.apiUrl.trimEnd('/'))
+        .put("meId", session.meId)
+        .toString()
+      // Через временный файл, чтобы воркер не прочитал наполовину записанный.
+      val tmp = File(file.parentFile, "$SESSION_FILE.tmp")
+      tmp.writeText(json)
+      if (!tmp.renameTo(file)) {
+        file.writeText(json)
+        tmp.delete()
       }
-    }.commit()
+    }
+    Unit
   }
 
   fun data(context: Context): WidgetData {
     val raw = prefs(context).getString(KEY_DATA, null) ?: return WidgetData.SIGNED_OUT
-    return runCatching {
-      val o = JSONObject(raw)
-      WidgetData(
-        signedIn = o.optBoolean("signedIn"),
-        paired = o.optBoolean("paired"),
-        partnerName = o.optString("partnerName"),
-        partnerMood = o.stringOrNull("partnerMood"),
-        partnerText = o.stringOrNull("partnerText"),
-        partnerUpdatedAt = o.stringOrNull("partnerUpdatedAt"),
-        myMood = o.stringOrNull("myMood"),
-        myText = o.stringOrNull("myText"),
-        startedOn = o.stringOrNull("startedOn")
-      )
-    }.getOrDefault(WidgetData.SIGNED_OUT)
+    return runCatching { WidgetData.fromJson(raw) }.getOrDefault(WidgetData.SIGNED_OUT)
   }
 
-  fun saveData(context: Context, data: WidgetData) {
-    val o = JSONObject()
-      .put("signedIn", data.signedIn)
-      .put("paired", data.paired)
-      .put("partnerName", data.partnerName)
-      .put("partnerMood", data.partnerMood ?: JSONObject.NULL)
-      .put("partnerText", data.partnerText ?: JSONObject.NULL)
-      .put("partnerUpdatedAt", data.partnerUpdatedAt ?: JSONObject.NULL)
-      .put("myMood", data.myMood ?: JSONObject.NULL)
-      .put("myText", data.myText ?: JSONObject.NULL)
-      .put("startedOn", data.startedOn ?: JSONObject.NULL)
-    prefs(context).edit()
-      .putString(KEY_DATA, o.toString())
+  /** false, если записывать нечего: данные те же. */
+  fun saveData(context: Context, data: WidgetData): Boolean {
+    val json = data.toJson()
+    val p = prefs(context)
+    if (p.getString(KEY_DATA, null) == json) return false
+    p.edit()
+      .putString(KEY_DATA, json)
       .putLong(KEY_SAVED_AT, System.currentTimeMillis())
       .commit()
+    return true
   }
 
-  /** Когда данные записаны в последний раз: ответ воркера старее этого момента не нужен. */
+  /** Когда данные менялись в последний раз: ответ воркера, начатый раньше, не нужен. */
   fun dataSavedAt(context: Context): Long = prefs(context).getLong(KEY_SAVED_AT, 0L)
 
   /** Время нажатия «обновить» (0 — не обновляется). */

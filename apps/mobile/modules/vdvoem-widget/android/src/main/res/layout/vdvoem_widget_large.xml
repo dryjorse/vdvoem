@@ -41,7 +41,6 @@
           android:maxWidth="64dp"
           android:maxHeight="64dp"
           android:scaleType="fitStart"
-          android:src="@drawable/vdvoem_mood_miss"
           android:importantForAccessibility="no" />
 
         <LinearLayout
@@ -137,7 +136,6 @@
           android:layout_width="36dp"
           android:layout_height="36dp"
           android:layout_marginEnd="6dp"
-          android:src="@drawable/vdvoem_mood_love"
           android:importantForAccessibility="no" />
 
         <LinearLayout

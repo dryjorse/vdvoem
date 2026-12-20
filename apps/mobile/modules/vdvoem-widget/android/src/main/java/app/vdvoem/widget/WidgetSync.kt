@@ -30,7 +30,7 @@ internal object WidgetSync {
 
   /** Раз в 15 минут (минимум WorkManager), пока есть виджет и пользователь вошёл. */
   fun schedule(context: Context) {
-    if (!WidgetRenderer.hasWidgets(context) || WidgetStore.session(context) == null) return
+    if (WidgetStore.session(context) == null || !WidgetRenderer.hasWidgets(context)) return
     val request = PeriodicWorkRequestBuilder<WidgetRefreshWorker>(15, TimeUnit.MINUTES)
       .setConstraints(network)
       .build()
@@ -110,8 +110,11 @@ class WidgetRefreshWorker(context: Context, params: WorkerParameters) : Coroutin
       // Нет сети или сервер просыпается (бесплатный Render засыпает): старые данные остаются.
       if (runAttemptCount < 2) Result.retry() else Result.failure()
     } finally {
-      WidgetStore.setRefreshing(context, false)
-      WidgetRenderer.updateAll(context)
+      // Отменён новым нажатием «обновить» (REPLACE): иконка должна остаться бледной.
+      if (!isStopped) {
+        WidgetStore.setRefreshing(context, false)
+        WidgetRenderer.updateAll(context)
+      }
     }
   }
 

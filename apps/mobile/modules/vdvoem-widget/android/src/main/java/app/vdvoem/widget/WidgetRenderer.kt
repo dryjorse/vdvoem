@@ -7,7 +7,10 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.util.Log
+import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import java.text.NumberFormat
@@ -25,7 +28,9 @@ import kotlin.math.roundToLong
  */
 internal object WidgetRenderer {
   /** Ширина (dp), меньше которой правая колонка не помещается: остаётся только карточка партнёра. */
-  private const val WIDE_MIN_WIDTH = 220f
+  private const val WIDE_MIN_WIDTH = 250f
+  /** Уже этого (dp) текст «Мой статус» не помещается рядом с персонажем: персонаж скрывается. */
+  private const val MY_TEXT_MIN_WIDTH = 72f
   /** Высота (dp), с которой берётся просторный вариант. */
   private const val TALL_MIN_HEIGHT = 150f
   /** Через сколько считать, что «обновление» зависло (нет сети), и вернуть обычную иконку. */
@@ -81,7 +86,11 @@ internal object WidgetRenderer {
   }
 
   fun update(context: Context, manager: AppWidgetManager, widgetId: Int) {
-    runCatching { manager.updateAppWidget(widgetId, build(context, manager.getAppWidgetOptions(widgetId))) }
+    try {
+      manager.updateAppWidget(widgetId, build(context, manager.getAppWidgetOptions(widgetId)))
+    } catch (e: Exception) {
+      Log.w("VdvoemWidget", "Не удалось обновить виджет $widgetId", e)
+    }
   }
 
   /** Отступы (dp) — те же, что в layout/vdvoem_widget_*.xml. */
@@ -107,21 +116,32 @@ internal object WidgetRenderer {
   private const val MUTED = 0xFF7A4E5C.toInt()
 
   /**
-   * Один вариант под текущий размер: тексты-картинки рисуются ровно под ширину карточек.
-   * При растягивании виджета система вызывает onAppWidgetOptionsChanged, и он перерисовывается.
-   * В портрете ширина = MIN_WIDTH, высота = MAX_HEIGHT.
+   * Тексты-картинки рисуются ровно под ширину карточек, поэтому вариант строится под реальный размер.
+   * Android 12+: лаунчер сообщает размеры для каждой ориентации (OPTION_APPWIDGET_SIZES),
+   * для каждого рисуется свой вариант. Раньше: портрет — ширина MIN_WIDTH, высота MAX_HEIGHT;
+   * высоту берём меньшую (MIN_HEIGHT), чтобы в альбомной ориентации ничего не обрезалось.
+   * При растягивании система вызывает onAppWidgetOptionsChanged, и виджет перерисовывается.
    */
   private fun build(context: Context, options: Bundle?): RemoteViews {
-    val width = (options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0).takeIf { it > 0 }?.toFloat() ?: 250f
-    val height = (options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) ?: 0).takeIf { it > 0 }?.toFloat() ?: 170f
     val data = WidgetStore.data(context)
     val refreshing = WidgetStore.refreshingSince(context).let { it > 0 && System.currentTimeMillis() - it < REFRESH_STALE_MS }
-    val dims = if (height >= TALL_MIN_HEIGHT) LARGE else COMPACT
-    val wide = width >= WIDE_MIN_WIDTH && data.signedIn && data.paired
-    return fill(context, dims, width, height, wide, data, refreshing)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      @Suppress("DEPRECATION")
+      val sizes = options?.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+        ?.filter { it.width > 0 && it.height > 0 }?.distinct()?.take(4)
+      if (!sizes.isNullOrEmpty()) {
+        if (sizes.size == 1) return fill(context, sizes[0].width, sizes[0].height, data, refreshing)
+        return RemoteViews(sizes.associateWith { fill(context, it.width, it.height, data, refreshing) })
+      }
+    }
+    val width = (options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0).takeIf { it > 0 }?.toFloat() ?: 250f
+    val height = (options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0).takeIf { it > 0 }?.toFloat() ?: 150f
+    return fill(context, width, height, data, refreshing)
   }
 
-  private fun fill(context: Context, d: Dims, width: Float, height: Float, wide: Boolean, data: WidgetData, refreshing: Boolean): RemoteViews {
+  private fun fill(context: Context, width: Float, height: Float, data: WidgetData, refreshing: Boolean): RemoteViews {
+    val d = if (height >= TALL_MIN_HEIGHT) LARGE else COMPACT
+    val wide = width >= WIDE_MIN_WIDTH && data.signedIn && data.paired
     val views = RemoteViews(context.packageName, d.layout)
     val cardWidth = if (wide) (width - 2 * d.rootPad - d.gap) / 2 else width - 2 * d.rootPad
 
@@ -130,7 +150,7 @@ internal object WidgetRenderer {
     val meta: String
     val mood = data.partnerMood
     when {
-      !data.signedIn -> { status = "Войдите в приложение"; meta = "Вдвоём" }
+      !data.signedIn -> { status = "Откройте приложение"; meta = "Вдвоём" }
       !data.paired -> { status = "Пригласите партнёра в приложении"; meta = "Вдвоём" }
       else -> {
         status = statusText(mood, data.partnerText) ?: "Ещё не выбрал(а) статус"
@@ -165,9 +185,12 @@ internal object WidgetRenderer {
         WidgetText.Font.MANROPE_BOLD, d.daysLabel, MUTED, sideWidth, 1)
 
       val myMood = data.myMood
-      views.setViewVisibility(R.id.vw_my_image, if (myMood != null) View.VISIBLE else View.GONE)
-      if (myMood != null) views.setImageViewResource(R.id.vw_my_image, MOOD_IMAGE[myMood] ?: R.drawable.vdvoem_mood_custom)
-      val myWidth = sideWidth + 2 - (if (myMood != null) d.myImage + 6 else 0f)
+      // Ширина текста в карточке «мой статус»: у неё paddingStart на 2dp меньше (sidePadH - 2).
+      val myTextFull = sideWidth + 2
+      val showMyImage = myMood != null && myTextFull - d.myImage - 6 >= MY_TEXT_MIN_WIDTH
+      views.setViewVisibility(R.id.vw_my_image, if (showMyImage) View.VISIBLE else View.GONE)
+      if (showMyImage && myMood != null) views.setImageViewResource(R.id.vw_my_image, MOOD_IMAGE[myMood] ?: R.drawable.vdvoem_mood_custom)
+      val myWidth = myTextFull - (if (showMyImage) d.myImage + 6 else 0f)
       val sideCard = (height - 2 * d.rootPad - d.gap) / 2
       val myLabelLine = WidgetText.lineHeightDp(context, WidgetText.Font.MANROPE_BOLD, d.myLabel)
       val myLine = WidgetText.lineHeightDp(context, WidgetText.Font.MANROPE_EXTRABOLD, d.myStatus)
