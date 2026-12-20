@@ -3,12 +3,22 @@ import { StartWatchSchema, type StartWatchInput } from '@vdvoem/shared';
 import { CurrentUser, JwtGuard } from '../auth/jwt.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import type { User } from '../db/schema.js';
+import { WatchChatService } from './watch-chat.service.js';
 import { WatchService } from './watch.service.js';
 
 @Controller('watch')
 @UseGuards(JwtGuard)
 export class WatchController {
-  constructor(@Inject(WatchService) private readonly watch: WatchService) {}
+  constructor(
+    @Inject(WatchService) private readonly watch: WatchService,
+    @Inject(WatchChatService) private readonly chat: WatchChatService,
+  ) {}
+
+  /** Переписка текущего сеанса (не основной чат). */
+  @Get('chat')
+  chatHistory(@CurrentUser() user: User) {
+    return this.chat.history(user.id);
+  }
 
   @Get()
   current(@CurrentUser() user: User) {

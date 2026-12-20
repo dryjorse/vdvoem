@@ -1,7 +1,15 @@
 import type { CoupleDto, MessageDto, StatusDto } from './types.js';
 import type { SendMessageInput } from './schemas.js';
 import type { CallDto } from './calls.js';
-import type { Reaction, WatchControlAck, WatchControlInput, WatchSessionDto } from './watch.js';
+import type {
+  Reaction,
+  WatchChatAck,
+  WatchChatMessage,
+  WatchChatSendInput,
+  WatchControlAck,
+  WatchControlInput,
+  WatchSessionDto,
+} from './watch.js';
 import type { AnyGameDto, Stroke } from './games/index.js';
 
 export type GameAck = { ok: true; game: AnyGameDto } | { ok: false; error: string };
@@ -18,6 +26,8 @@ export interface ServerToClientEvents {
   /** null — сеанс завершён или отменён. */
   'watch:state': (session: WatchSessionDto | null) => void;
   'watch:reaction': (payload: { userId: string; kind: Reaction; position: number }) => void;
+  /** Сообщение в чате текущего просмотра (не основной чат). */
+  'watch:chat': (message: WatchChatMessage) => void;
   /** Состояние партии с точки зрения получателя. */
   'game:state': (game: AnyGameDto) => void;
   'game:removed': (payload: { id: string }) => void;
@@ -42,6 +52,7 @@ export interface ClientToServerEvents {
   /** Замер часов: сервер отвечает своим временем, мс. */
   'clock:ping': (ack: (serverNow: number) => void) => void;
   'watch:react': (payload: { kind: Reaction; position: number }) => void;
+  'watch:chat': (input: WatchChatSendInput, ack: (res: WatchChatAck) => void) => void;
   'game:move': (payload: { id: string; move: unknown }, ack: (res: GameAck) => void) => void;
   'game:ink': (payload: { id: string; s: Stroke }) => void;
 }

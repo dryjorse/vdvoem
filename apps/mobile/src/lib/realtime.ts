@@ -14,6 +14,7 @@ import { useSession } from './session';
 import { useJustConnected } from './justConnected';
 import { applyRead, bumpUnread, hasMessage, refreshUnread, upsertMessage } from './messagesCache';
 import { emitReaction } from './watchBus';
+import { receiveWatchChat } from './watchChat';
 import { applyWatchState, syncClock } from './watchState';
 import { applyCall, refreshCall } from './calls';
 import { emitInk, removeGame, setHearts, upsertGame } from './games';
@@ -89,6 +90,7 @@ export function useRealtime() {
     });
     s.on('watch:state', applyWatchState);
     s.on('watch:reaction', (r) => emitReaction(r));
+    s.on('watch:chat', receiveWatchChat);
     s.on('call:state', applyCall);
     s.on('game:state', upsertGame);
     s.on('game:removed', ({ id }) => removeGame(id));

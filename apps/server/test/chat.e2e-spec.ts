@@ -3,7 +3,7 @@ import { Test } from '@nestjs/testing';
 import pg from 'pg';
 import request from 'supertest';
 import { io, type Socket } from 'socket.io-client';
-import type { AuthResponse, CoupleDto, MessageDto, MessagesPage } from '@vdvoem/shared';
+import type { AuthResponse, CoupleDto, MessageDto, MessagesPage, WatchChatMessage, WatchSessionDto } from '@vdvoem/shared';
 import { AppModule } from '../src/app.module.js';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -151,5 +151,50 @@ describe('Чат: прочтение и счётчик непрочитанны�
     } while (before);
     expect(ids.size).toBe(45 + 3 + 1);
     await http().get('/messages?before=garbage').set(auth(timur)).expect(400);
+  });
+
+  it('чат просмотра отдельный: не попадает в основной чат и пропадает с концом сеанса', async () => {
+    const before = ((await http().get('/messages?limit=100').set(auth(timur)).expect(200)).body as MessagesPage).items.length;
+    const unreadBefore = await unread(timur);
+    const watchSay = async (s: Socket, text: string, clientId = `${text}-${Math.random()}`) => {
+      const res = await s.timeout(3000).emitWithAck('watch:chat', { clientId, text });
+      if (!res.ok) throw new Error(res.error);
+      return res.message as WatchChatMessage;
+    };
+
+    // Без сеанса писать некуда.
+    await expect(watchSay(alinaPhone, 'рано')).rejects.toThrow('закончился');
+
+    const first = (await http().post('/watch').set(auth(alina)).send({ url: 'https://youtu.be/dQw4w9WgXcQ' }).expect(201))
+      .body as WatchSessionDto;
+    const got = collect<WatchChatMessage>(timurTablet, 'watch:chat');
+    const mainGot = collect<MessageDto>(timurTablet, 'chat:message');
+    const m1 = await watchSay(alinaPhone, 'смотри, какой момент!', 'same-id');
+    await watchSay(alinaPhone, 'смотри, какой момент!', 'same-id'); // повтор после обрыва
+    await watchSay(timurPhone, 'ахах');
+    await sleep(200);
+    expect(got.map((m) => m.text)).toEqual(['смотри, какой момент!', 'ахах']);
+    expect(m1.sessionId).toBe(first.id);
+    expect(mainGot).toHaveLength(0);
+    const h = (await http().get('/watch/chat').set(auth(timur)).expect(200)).body as { sessionId: string; items: WatchChatMessage[] };
+    expect(h.sessionId).toBe(first.id);
+    expect(h.items.map((m) => m.text)).toEqual(['смотри, какой момент!', 'ахах']);
+
+    // Основной чат и счётчик не изменились.
+    expect(((await http().get('/messages?limit=100').set(auth(timur)).expect(200)).body as MessagesPage).items).toHaveLength(before);
+    expect(await unread(timur)).toBe(unreadBefore);
+
+    // Новый сеанс — новая пустая история.
+    const second = (await http().post('/watch').set(auth(timur)).send({ url: 'https://youtu.be/9bZkp7q19f0' }).expect(201))
+      .body as WatchSessionDto;
+    expect(((await http().get('/watch/chat').set(auth(alina)).expect(200)).body as { items: unknown[] }).items).toEqual([]);
+    const m2 = await watchSay(alinaPhone, 'второй фильм');
+    expect(m2.sessionId).toBe(second.id);
+
+    // Конец сеанса — история исчезает.
+    await http().delete('/watch').set(auth(alina)).expect(204);
+    expect((await http().get('/watch/chat').set(auth(alina)).expect(200)).body).toEqual({ sessionId: null, items: [] });
+    const empty = await alinaPhone.timeout(3000).emitWithAck('watch:chat', { clientId: 'x', text: '   ' });
+    expect(empty.ok).toBe(false);
   });
 });

@@ -10,6 +10,7 @@ import {
   REACTIONS,
   SendMessageSchema,
   StrokeSchema,
+  WatchChatSendSchema,
   WatchControlSchema,
   type ClientToServerEvents,
   type ServerToClientEvents,
@@ -18,6 +19,7 @@ import { AuthService } from '../auth/auth.service.js';
 import { ChatService } from '../chat/chat.service.js';
 import { CouplesService, partnerIdOf } from '../couples/couples.service.js';
 import { WatchService } from '../watch/watch.service.js';
+import { WatchChatService } from '../watch/watch-chat.service.js';
 import { GamesService } from '../games/games.service.js';
 import { coupleRoom, RealtimeService, userRoom, type IoServer } from './realtime.service.js';
 
@@ -40,6 +42,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     @Inject(ChatService) private readonly chat: ChatService,
     @Inject(RealtimeService) private readonly rt: RealtimeService,
     @Inject(WatchService) private readonly watch: WatchService,
+    @Inject(WatchChatService) private readonly watchChat: WatchChatService,
     @Inject(GamesService) private readonly games: GamesService,
   ) {}
 
@@ -126,6 +129,17 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     socket.on('watch:react', (p) => {
       if (!p || !REACTIONS.includes(p.kind) || typeof p.position !== 'number') return;
       this.watch.react(userId, p.kind, p.position).catch(() => undefined);
+    });
+
+    socket.on('watch:chat', async (raw, ack) => {
+      const parsed = WatchChatSendSchema.safeParse(raw);
+      if (!parsed.success) return ack?.({ ok: false, error: 'Некорректное сообщение' });
+      try {
+        const message = await this.watchChat.send(userId, parsed.data);
+        ack?.({ ok: true, message });
+      } catch (e) {
+        ack?.({ ok: false, error: (e as Error).message });
+      }
     });
 
     socket.on('game:move', async (p, ack) => {
