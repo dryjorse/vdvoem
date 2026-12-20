@@ -14,6 +14,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BAD = process.env.BAD === '1';
 const settle = (ms) => sleep(BAD ? ms * 2.5 : ms);
 const GAP = BAD ? 1.0 : 0.6;
+const SKIP = Number(process.env.SKIP || 10); // шаг кнопок перемотки плеера
 
 async function api(method, path, token, body) {
   const r = await fetch(API + path, {
@@ -92,6 +93,17 @@ async function video(page) {
 const both = async () => [await video(pa), await video(pb)];
 const fmt = ([a, b]) => (a && b ? `A ${a.t.toFixed(2)}${a.paused ? '⏸' : '▶'}  B ${b.t.toFixed(2)}${b.paused ? '⏸' : '▶'}  gap ${Math.abs(a.t - b.t).toFixed(2)}` : `A ${JSON.stringify(a)} B ${JSON.stringify(b)}`);
 const results = [];
+/** Кнопки плеера спрятаны, пока не коснёшься видео (как в YouTube): показываем и нажимаем. */
+async function press(page, name) {
+  const btn = page.getByRole('button', { name, exact: true });
+  try {
+    await btn.click({ timeout: 700 });
+  } catch {
+    await page.getByRole('button', { name: 'Показать или скрыть управление' }).click();
+    await sleep(400);
+    await btn.click({ timeout: 3000 });
+  }
+}
 /** Журнал решений синхронизатора Тимура (DEBUG=1), чтобы понять провал. */
 async function dumpSync(page, name) {
   if (process.env.DEBUG !== '1') return;
@@ -148,7 +160,7 @@ if (provider === 'other') {
   if (provider === 'youtube' && y1[0] && y1[1]) await check('без лишних перемоток', (y1[0].yt?.seeks ?? 0) + (y1[1].yt?.seeks ?? 0) <= 2, `seeks A=${y1[0].yt?.seeks} B=${y1[1].yt?.seeks}`);
 
   // Пауза у Алины → пауза у Тимура.
-  await pa.getByRole('button', { name: 'Пауза', exact: true }).click();
+  await press(pa, 'Пауза для обоих');
   await settle(1200);
   const p1 = await both();
   await check('пауза Алины ставит паузу у Тимура', p1[0].paused && p1[1].paused && Math.abs(p1[0].t - p1[1].t) < GAP, fmt(p1));
@@ -157,33 +169,34 @@ if (provider === 'other') {
   await check('пауза держится (ничего не запускается обратно)', p2[0].paused && p2[1].paused && Math.abs(p2[0].t - p1[0].t) < 0.05, fmt(p2));
 
   // Play у Тимура.
-  await pb.getByRole('button', { name: 'Играть', exact: true }).click();
+  await press(pb, 'Продолжить для обоих');
   await settle(1500);
   const p3 = await both();
   await check('play Тимура запускает у обоих', !p3[0].paused && !p3[1].paused, fmt(p3));
 
   // +10 у Тимура.
   const before = p3[0].t;
-  await pb.getByRole('button', { name: 'Вперёд на 10 секунд' }).click();
+  await press(pb, `Вперёд на ${SKIP} секунд`);
   await settle(2500);
   const p4 = await bothPlaying(BAD ? 8000 : 0);
-  await check('перемотка +10 у обоих', p4[0].t > before + 10 && Math.abs(p4[0].t - p4[1].t) < GAP + 0.2, fmt(p4));
+  await check(`перемотка +${SKIP} у обоих`, p4[0].t > before + SKIP && Math.abs(p4[0].t - p4[1].t) < GAP + 0.2, fmt(p4));
 
   if (provider === 'youtube') {
     // Касание по самому видео: до плеера YouTube оно доходить не должно (иначе своя пауза только у себя).
     const t0 = await both();
-    await pb.mouse.click(210, 180);
+    // Касание по видео: управление показывается, плееру YouTube касание не достаётся.
+    const box = await pb.getByRole('button', { name: 'Показать или скрыть управление' }).boundingBox();
+    await pb.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.3);
     await settle(2000);
     const p5 = await both();
     await check('касание по видео не доходит до плеера YouTube', (p5[1].yt?.taps ?? 0) === 0, `taps=${p5[1].yt?.taps}`);
     await check('после касания оба в одном состоянии', p5[0].paused === p5[1].paused && Math.abs(p5[0].t - p5[1].t) < GAP + 0.2, fmt(p5));
     // Если касание поставило общую паузу (оверлей плеера) — снимаем её.
-    const playBtn = pa.getByRole('button', { name: 'Играть', exact: true });
-    if (await playBtn.count()) {
-      await playBtn.click();
+    // Если касание всё же поставило паузу (так быть не должно) — продолжаем, чтобы проверить дальше.
+    if (p5[0].paused && !t0[0].paused) {
+      await press(pa, 'Продолжить для обоих');
       await sleep(2500);
     }
-    void t0;
   }
 
   // Перезагрузка страницы Тимура посреди фильма (позднее подключение / переподключение).
