@@ -43,6 +43,18 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:shared
 
+      # Firebase для тихих push (мгновенный статус в виджете). Без секрета сборка идёт без Firebase.
+      - name: google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > apps/mobile/google-services.json
+            echo "Firebase включён"
+          else
+            echo "Секрета GOOGLE_SERVICES_JSON нет: сборка без Firebase"
+          fi
+
       - name: Генерация Android-проекта
         working-directory: apps/mobile
         run: npx expo prebuild --platform android --no-install

@@ -15,6 +15,7 @@ import {
 } from '@vdvoem/shared';
 import { DB, type Db } from '../db/db.module.js';
 import { couples, users, type Couple } from '../db/schema.js';
+import { PushService } from '../push/push.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 
 export function generateInviteCode(): string {
@@ -32,6 +33,7 @@ export class CouplesService {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(RealtimeService) private readonly rt: RealtimeService,
+    @Inject(PushService) private readonly push: PushService,
   ) {}
 
   /** Полная пара пользователя (оба участника на месте) или undefined. */
@@ -96,6 +98,8 @@ export class CouplesService {
     this.rt.joinCouple(joined.userAId, joined.id);
     this.rt.joinCouple(userId, joined.id);
     this.rt.toUser(joined.userAId, 'couple:joined', await this.toDto(joined, joined.userAId));
+    // Виджет пригласившего: «Пригласите партнёра» сменится на статус партнёра без открытия приложения.
+    this.push.toUser(joined.userAId, { type: 'refresh' });
     void this.rt.syncPresence(joined.userAId, userId);
     return this.toDto(joined, userId);
   }
@@ -108,7 +112,10 @@ export class CouplesService {
       .where(eq(couples.id, c.id))
       .returning();
     const partnerId = partnerIdOf(row, userId);
-    if (partnerId) this.rt.toUser(partnerId, 'couple:updated', await this.toDto(row, partnerId));
+    if (partnerId) {
+      this.rt.toUser(partnerId, 'couple:updated', await this.toDto(row, partnerId));
+      this.push.toUser(partnerId, { type: 'refresh' });
+    }
     return this.toDto(row, userId);
   }
 

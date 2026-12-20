@@ -71,6 +71,12 @@ export const config = {
         }
       : null,
   },
+  /**
+   * Ключ сервисного аккаунта Firebase (JSON целиком или в base64): тихие push, чтобы виджет
+   * партнёра обновлялся сразу. Firebase Console → Project settings → Service accounts →
+   * Generate new private key. Пусто = push выключены, виджет обновляется раз в 15 минут.
+   */
+  firebaseServiceAccount: process.env.FIREBASE_SERVICE_ACCOUNT || null,
   publicAppUrl: process.env.PUBLIC_APP_URL ?? 'https://vdvoem.app',
   /**
    * Ссылки-приглашения /j/<код>: страница для тех, у кого нет приложения,

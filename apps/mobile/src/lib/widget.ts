@@ -8,6 +8,7 @@ import PartnerWidget from '../widgets/PartnerWidget';
 import { EMPTY_WIDGET, type PartnerWidgetProps } from '../widgets/types';
 import { keys, queryClient } from './queryClient';
 import { AndroidWidget } from './androidWidget';
+import { api } from './api';
 import { API_URL } from './config';
 import { useSession } from './session';
 
@@ -98,6 +99,29 @@ function syncAndroidWidget() {
     ? AndroidWidget.setState(token, API_URL, me.id, JSON.stringify(couple ?? null), JSON.stringify(statuses ?? []))
     : AndroidWidget.setState(null, null, null, null, null);
   done.catch(() => {});
+  if (token && me) void registerPush(token);
+}
+
+let pushRegisteredFor = '';
+let pushRetryAt = 0;
+
+/**
+ * Отдать серверу токен FCM, чтобы смена статуса партнёра сразу обновляла виджет (тихий push).
+ * Раз за запуск на каждый вход; без Firebase в сборке токена нет, и ничего не происходит.
+ */
+async function registerPush(sessionToken: string) {
+  // Старая нативная часть (обновился только JS) не умеет getPushToken.
+  if (typeof AndroidWidget?.getPushToken !== 'function' || pushRegisteredFor === sessionToken) return;
+  if (Date.now() < pushRetryAt) return;
+  pushRegisteredFor = sessionToken;
+  try {
+    const pushToken = await AndroidWidget.getPushToken();
+    if (pushToken && useSession.getState().token === sessionToken) await api.setPushToken(pushToken);
+  } catch {
+    // Нет сети или Google Play: попробуем при синхронизации не раньше чем через минуту.
+    pushRegisteredFor = '';
+    pushRetryAt = Date.now() + 60_000;
+  }
 }
 
 /** Обновить виджет. На iOS заодно планируем смену счётчика дней в ближайшие полуночи. */

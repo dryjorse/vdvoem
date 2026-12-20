@@ -143,6 +143,8 @@ export const api = {
   join: (code: string) => request<CoupleDto>('POST', '/couple/join', { code }),
   setStartedOn: (startedOn: string) => request<CoupleDto>('PATCH', '/couple', { startedOn }),
   statuses: () => request<StatusDto[]>('GET', '/status'),
+  /** Токен FCM этого телефона: по нему сервер шлёт тихие push для виджета. */
+  setPushToken: (token: string) => request<void>('PUT', '/me/push-token', { token }),
   setStatus: (b: SetStatusInput) => request<StatusDto>('PUT', '/status', b),
   messages: (before?: string) =>
     request<MessagesPage>('GET', `/messages${before ? `?before=${encodeURIComponent(before)}` : ''}`),

@@ -1,5 +1,7 @@
 package app.vdvoem.widget
 
+import com.google.firebase.messaging.FirebaseMessaging
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -38,6 +40,23 @@ class VdvoemWidgetModule : Module() {
         if (newSession == null) WidgetSync.cancel(ctx) else WidgetSync.schedule(ctx)
         WidgetRenderer.updateAll(ctx)
       }
+    }
+
+    /**
+     * Токен FCM для PUT /me/push-token; null — Firebase в этой сборке не настроен, ошибка — токен
+     * получить не удалось (нет сети или Google Play). Без блокировки: очередь AsyncFunction общая
+     * для всех модулей Expo.
+     */
+    AsyncFunction("getPushToken") { promise: Promise ->
+      if (!WidgetPushService.firebaseConfigured(context)) {
+        promise.resolve(null)
+      } else {
+        FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+          if (task.isSuccessful) promise.resolve(task.result as Any?)
+          else promise.reject("E_FCM_TOKEN", task.exception?.message ?: "Нет токена FCM", task.exception)
+        }
+      }
+      Unit
     }
   }
 }

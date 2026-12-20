@@ -3,7 +3,10 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { io, type Socket } from 'socket.io-client';
 import { INTRO_MS, type AuthResponse, type CoupleDto, type MessageDto, type StatusDto, type WatchSessionDto } from '@vdvoem/shared';
+import { eq } from 'drizzle-orm';
 import { AppModule } from '../src/app.module.js';
+import { DB, type Db } from '../src/db/db.module.js';
+import { users } from '../src/db/schema.js';
 
 /**
  * Сквозной сценарий: регистрация двух людей → приглашение → связка →
@@ -91,6 +94,16 @@ describe('Пара: от регистрации до чата', () => {
     const list = (await http().get('/status').set(auth(timur)).expect(200)).body as StatusDto[];
     expect(list.map((s) => s.userId)).toContain(alina.user.id);
     await http().put('/status').set(auth(alina)).send({ mood: 'nope' }).expect(400);
+
+    // Токен push одного телефона переходит к тому, кто вошёл на нём последним.
+    const db = app.get<Db>(DB);
+    const device = `fcm-device-${stamp}`;
+    await http().put('/me/push-token').set(auth(alina)).send({ token: device }).expect(204);
+    await http().put('/me/push-token').set(auth(timur)).send({ token: device }).expect(204);
+    const owners = await db.select({ id: users.id }).from(users).where(eq(users.pushToken, device));
+    expect(owners.map((u) => u.id)).toEqual([timur.user.id]);
+    await http().delete('/me/push-token').set(auth(timur)).expect(204);
+    expect(await db.select({ id: users.id }).from(users).where(eq(users.pushToken, device))).toEqual([]);
 
     // Чат: отправка через сокет с подтверждением, доставка партнёру, без дублей.
     const msgEvt = next<MessageDto>(sA, 'chat:message');

@@ -12,6 +12,8 @@ type VdvoemWidgetModule = {
     coupleJson: string | null,
     statusesJson: string | null,
   ): Promise<void>;
+  /** Токен FCM; null, если в сборке нет google-services.json (Firebase не настроен). */
+  getPushToken(): Promise<string | null>;
 };
 
 /** null в вебе, в Expo Go и в сборке без модуля. */

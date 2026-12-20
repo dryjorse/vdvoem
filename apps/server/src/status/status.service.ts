@@ -3,7 +3,8 @@ import { inArray } from 'drizzle-orm';
 import type { Mood, SetStatusInput, StatusDto } from '@vdvoem/shared';
 import { DB, type Db } from '../db/db.module.js';
 import { statuses, type Status } from '../db/schema.js';
-import { CouplesService } from '../couples/couples.service.js';
+import { CouplesService, partnerIdOf } from '../couples/couples.service.js';
+import { PushService } from '../push/push.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 
 const toDto = (s: Status): StatusDto => ({
@@ -19,6 +20,7 @@ export class StatusService {
     @Inject(DB) private readonly db: Db,
     @Inject(CouplesService) private readonly couples: CouplesService,
     @Inject(RealtimeService) private readonly rt: RealtimeService,
+    @Inject(PushService) private readonly push: PushService,
   ) {}
 
   async set(userId: string, input: SetStatusInput): Promise<StatusDto> {
@@ -33,7 +35,9 @@ export class StatusService {
     // Оба участника (и все их устройства) получают обновление.
     if (couple) this.rt.toCouple(couple.id, 'status:updated', dto);
     else this.rt.toUser(userId, 'status:updated', dto);
-    // TODO: тихий push партнёру, чтобы обновить виджет на домашнем экране.
+    // Тихий push партнёру: виджет на его рабочем столе обновится сразу, даже если приложение закрыто.
+    const partnerId = couple ? partnerIdOf(couple, userId) : null;
+    if (partnerId) this.push.toUser(partnerId, { type: 'status', status: JSON.stringify(dto) });
     return dto;
   }
 
