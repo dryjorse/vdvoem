@@ -18,6 +18,11 @@
         "UIBackgroundModes": [
           "audio",
           "voip"
+        ],
+        "UISupportedInterfaceOrientations": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
         ]
       }
     },
@@ -113,6 +118,12 @@
               }
             }
           ]
+        }
+      ],
+      [
+        "expo-screen-orientation",
+        {
+          "initialOrientation": "PORTRAIT_UP"
         }
       ],
       "./plugins/with-windows-native-paths"
