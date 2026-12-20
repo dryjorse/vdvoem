@@ -103,7 +103,8 @@ export function VoiceRecorder({ onDone, onCancel, onError }: Props) {
     });
     // Свернули приложение — запись отменяем, микрофон не остаётся включённым в фоне.
     const appState = AppState.addEventListener('change', (st) => {
-      if (st !== 'active') void finish(false);
+      // Только настоящий уход в фон после начала записи: окно разрешения и шторка дают «inactive».
+      if (st === 'background' && started.current) void finish(false);
     });
     return () => {
       alive = false;

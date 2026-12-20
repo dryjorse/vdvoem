@@ -201,7 +201,8 @@ function FileRow({ m, a, mine, onOpen, onCancel, onLongPress }: { m: LocalMessag
         <Text numberOfLines={2} style={{ fontFamily: fonts.bold, fontSize: 14, color: mine ? '#FFFFFF' : colors.text }}>
           {a.name}
         </Text>
-        <Text style={{ fontFamily: fonts.semibold, fontSize: 12, color: mine ? 'rgba(255,255,255,0.85)' : colors.textSecondary }}>
+        {/* Справа в этой строке лежит время сообщения — текст до него не доходит. */}
+        <Text numberOfLines={1} style={{ paddingRight: 56, fontFamily: fonts.semibold, fontSize: 12, color: mine ? 'rgba(255,255,255,0.85)' : colors.textSecondary }}>
           {formatSize(a.size)}
           {m.upload?.error ? ` · ${m.upload.error}` : ''}
         </Text>

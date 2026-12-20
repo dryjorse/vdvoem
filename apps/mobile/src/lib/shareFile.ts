@@ -32,9 +32,14 @@ async function doShare(a: ChatAttachment): Promise<void> {
   let file = target;
   if (!target.exists) {
     const part = new File(dir, `${Date.now()}.part`);
-    await File.downloadFileAsync(url, part);
-    part.move(target);
-    file = part;
+    try {
+      await File.downloadFileAsync(url, part);
+      await part.move(target);
+    } catch (e) {
+      if (part.exists) part.delete();
+      throw e;
+    }
+    file = target;
   }
   if (!(await Sharing.isAvailableAsync())) throw new Error('На этом устройстве нельзя поделиться файлом');
   await Sharing.shareAsync(file.uri, { mimeType: a.mime, dialogTitle: a.name });

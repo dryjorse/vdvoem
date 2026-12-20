@@ -329,7 +329,7 @@ export default function Chat() {
           />
         )}
         <Composer
-          active={visible}
+          active={focused}
           ref={input}
           value={text}
           onChange={onChange}
