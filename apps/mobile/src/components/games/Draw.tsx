@@ -198,7 +198,7 @@ export function Draw({ game, partnerName, onAgain }: { game: GameDto<'draw'>; pa
               </Tap>
             ))}
           </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
             {WIDTHS.map((x) => (
               <Tap
                 key={x}
@@ -211,12 +211,12 @@ export function Draw({ game, partnerName, onAgain }: { game: GameDto<'draw'>; pa
                 <View style={{ width: x * 0.7 + 4, height: x * 0.7 + 4, borderRadius: 20, backgroundColor: color === '#FFFFFF' ? colors.textSecondary : color }} />
               </Tap>
             ))}
-            </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <SmallBtn grow title="Отменить" onPress={() => move({ t: 'undo' })} disabled={busy || v.strokes.length === 0} />
-              <SmallBtn grow title="Очистить" onPress={() => move({ t: 'clear' })} disabled={busy || v.strokes.length === 0} />
-              <SmallBtn grow title="Другое слово" onPress={() => move({ t: 'skip' })} disabled={busy} />
-            </View>
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <SmallBtn grow title="Отменить" onPress={() => move({ t: 'undo' })} disabled={busy || v.strokes.length === 0} />
+            <SmallBtn grow title="Очистить" onPress={() => move({ t: 'clear' })} disabled={busy || v.strokes.length === 0} />
+            <SmallBtn grow title="Другое слово" onPress={() => move({ t: 'skip' })} disabled={busy} />
+          </View>
         </Animated.View>
       )}
 

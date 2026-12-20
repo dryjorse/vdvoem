@@ -68,9 +68,9 @@ export default function Connected() {
           </Animated.View>
         </View>
         <Animated.View entering={FadeInDown.delay(500).duration(600)} style={{ gap: 14 }}>
-          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
             <IconCalendar size={18} color={colors.link} />
-            <Text style={{ flex: 1, fontFamily: fonts.extrabold, fontSize: 15, color: colors.text }}>Когда вы начали встречаться?</Text>
+            <Text style={{ flexShrink: 1, textAlign: 'center', fontFamily: fonts.extrabold, fontSize: 15, color: colors.text }}>Когда вы начали встречаться?</Text>
           </View>
           <Input
             placeholder="14.02.2024"

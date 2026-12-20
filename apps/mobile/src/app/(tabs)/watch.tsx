@@ -120,13 +120,18 @@ function Start() {
         <Animated.View entering={FadeInDown.delay(160).duration(550)} style={[ui.card, { padding: 16, gap: 10 }]}>
           <Text style={{ fontFamily: fonts.extrabold, fontSize: 15, color: colors.text }}>Что можно смотреть</Text>
           {SERVICES.map((s) => (
-            <View key={s.name} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+            <View key={s.name} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
               <Text style={{ flex: 1, fontFamily: fonts.semibold, fontSize: 14, color: colors.text }}>{s.name}</Text>
-              <Text style={{ flexShrink: 1, maxWidth: '50%', textAlign: 'right', fontFamily: fonts.bold, fontSize: 13, color: s.full ? colors.online : colors.textSecondary }}>
-                {s.full ? 'полная синхронизация' : 'синхронный старт'}
-              </Text>
+              <View style={{ flexShrink: 0, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, backgroundColor: s.full ? '#DDF5E8' : colors.soft }}>
+                <Text numberOfLines={1} style={{ fontFamily: fonts.bold, fontSize: 12, color: s.full ? '#1F7A4C' : colors.textSecondary }}>
+                  {s.full ? 'синхронно' : 'общий старт'}
+                </Text>
+              </View>
             </View>
           ))}
+          <Text style={{ fontFamily: fonts.semibold, fontSize: 12, lineHeight: 17, color: colors.textMuted }}>
+            Синхронно: пауза и перемотка срабатывают у обоих. Общий старт: запускаете вместе, дальше каждый управляет у себя
+          </Text>
         </Animated.View>
       </KeyboardAwareScrollView>
     </Screen>
@@ -181,7 +186,8 @@ function OwnFile({ busy, onUploaded }: { busy: boolean; onUploaded: (url: string
   }
 
   if (upload) {
-    const pct = Math.round(upload.progress * 100);
+    // Ровно 100% не бывает, пока сервер не принял файл: после этого карточка сразу пропадает.
+    const pct = Math.min(99, Math.max(0, Math.round(upload.progress * 100)));
     return (
       <View style={{ backgroundColor: colors.surface, borderRadius: 18, padding: 14, gap: 10 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -196,7 +202,7 @@ function OwnFile({ busy, onUploaded }: { busy: boolean; onUploaded: (url: string
         </View>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <Text style={{ flexShrink: 1, fontFamily: fonts.semibold, fontSize: 12, color: colors.textMuted }}>
-            {pct < 100 ? 'Загружаем, не закрывайте приложение' : 'Почти готово…'}
+            {pct < 99 ? 'Загружаем, не закрывайте приложение' : 'Почти готово…'}
           </Text>
           <Pressable accessibilityRole="button" onPress={upload.cancel} style={{ minHeight: 36, paddingHorizontal: 8, justifyContent: 'center' }}>
             <Text style={{ fontFamily: fonts.bold, fontSize: 14, color: colors.link }}>Отменить</Text>
@@ -208,9 +214,9 @@ function OwnFile({ busy, onUploaded }: { busy: boolean; onUploaded: (url: string
 
   return (
     <View style={{ gap: 8 }}>
-      <Button title="Выбрать видео или музыку с телефона" variant="white" icon={<IconUpload size={18} color={colors.accentDeep} />} loading={busy} onPress={pick} />
+      <Button title="Выбрать файл с телефона" variant="white" icon={<IconUpload size={18} color={colors.accentDeep} />} loading={busy} onPress={pick} />
       <Text style={{ textAlign: 'center', fontFamily: fonts.semibold, fontSize: 12, color: colors.textMuted }}>
-        До {MEDIA_MAX_MB} МБ. Файл загрузится на наш сервер, партнёр посмотрит его оттуда. Хранится {MEDIA_TTL_HOURS} часов
+        Видео или музыка до {MEDIA_MAX_MB} МБ. Файл загрузится на наш сервер, партнёр посмотрит его оттуда. Хранится {MEDIA_TTL_HOURS}{'\u00A0'}часов
       </Text>
       {error && <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: colors.accent }}>{error}</Text>}
     </View>
